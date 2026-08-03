@@ -24,6 +24,12 @@ export default function CameraRig({ enabled = true }) {
   const spherical = useMemo(() => new THREE.Spherical(), [])
   const offset = useMemo(() => new THREE.Vector3(), [])
   const distance = useRef(10)
+  // The rig re-centers distance to a computed target every frame (following a
+  // journey, framing the synapse, etc). A plain mouse-wheel zoom would get
+  // fought and undone by that same-frame damp, so we track the user's wheel
+  // input as an independent multiplier and fold it into every computed
+  // distance instead of letting OrbitControls drive the radius directly.
+  const zoom = useRef(1)
   // When set, the rig also steers the viewing angle — used to swing round to a
   // near side-on view at the synapse, where a cross-section reads far better
   // than the three-quarter angle that suits the whole brain.
@@ -41,6 +47,17 @@ export default function CameraRig({ enabled = true }) {
     camera.position.copy(target).add(offset)
     camera.lookAt(target)
   }, [baseDistance, camera, target, offset])
+
+  useEffect(() => {
+    const el = gl.domElement
+    const onWheel = (e) => {
+      e.preventDefault()
+      const factor = Math.exp(e.deltaY * 0.0015)
+      zoom.current = THREE.MathUtils.clamp(zoom.current * factor, 0.12, 3)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [gl])
 
   useFrame((_, dt) => {
     const c = controls.current
@@ -73,7 +90,7 @@ export default function CameraRig({ enabled = true }) {
       target.x = damp(target.x, desired.x, lambda, dt)
       target.y = damp(target.y, desired.y, lambda, dt)
       target.z = damp(target.z, desired.z, lambda, dt)
-      distance.current = damp(distance.current, wanted, 1.4, dt)
+      distance.current = damp(distance.current, wanted * zoom.current, 1.4, dt)
     } else if (scale === 'synapse') {
       // The synapse spans roughly 5 units across and 4 tall, and the side panels
       // eat into the usable width just as they do in the brain view.
@@ -83,7 +100,7 @@ export default function CameraRig({ enabled = true }) {
       target.z = damp(target.z, 0, 2.5, dt)
       distance.current = damp(
         distance.current,
-        THREE.MathUtils.clamp(5200 / usable, 9, 17),
+        THREE.MathUtils.clamp(5200 / usable, 9, 17) * zoom.current,
         2.5,
         dt,
       )
@@ -91,7 +108,7 @@ export default function CameraRig({ enabled = true }) {
       target.x = damp(target.x, 0, 2, dt)
       target.y = damp(target.y, -0.15, 2, dt)
       target.z = damp(target.z, 0, 2, dt)
-      distance.current = damp(distance.current, baseDistance, 2, dt)
+      distance.current = damp(distance.current, baseDistance * zoom.current, 2, dt)
     }
 
     // Preserve the user's orbit angle, override only target + distance.
@@ -114,10 +131,11 @@ export default function CameraRig({ enabled = true }) {
       ref={controls}
       args={[camera, gl.domElement]}
       enablePan={false}
+      enableZoom={false}
       enableDamping
       dampingFactor={0.07}
-      minDistance={1.2}
-      maxDistance={20}
+      minDistance={0.8}
+      maxDistance={55}
       rotateSpeed={0.75}
     />
   )

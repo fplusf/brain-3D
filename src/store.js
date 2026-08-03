@@ -35,6 +35,21 @@ export const useStore = create((set, get) => ({
 
   setStep: (i) => set({ stepIndex: i, progress: 0 }),
   togglePlay: () => set((s) => ({ playing: !s.playing })),
+
+  // Scrubbing: t is 0..1 across the whole journey, spanning every step.
+  seek: (t) => {
+    const journey = get().journey()
+    const total = journey.steps.length
+    const clamped = Math.max(0, Math.min(1, t))
+    const stepIndex = Math.min(total - 1, Math.floor(clamped * total))
+    const progress = clamped * total - stepIndex
+    set({ stepIndex, progress, playing: false })
+  },
+  stepBy: (delta) => {
+    const journey = get().journey()
+    const stepIndex = Math.max(0, Math.min(journey.steps.length - 1, get().stepIndex + delta))
+    set({ stepIndex, progress: 0 })
+  },
   setSpeed: (speed) => set({ speed }),
   selectNode: (id) => set({ selectedNode: id }),
   hoverNode: (id) => set({ hoveredNode: id }),

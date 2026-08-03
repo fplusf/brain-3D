@@ -269,6 +269,11 @@ export function Timeline({ journey }) {
   const restart = useStore((s) => s.restart)
   const toggleScale = useStore((s) => s.toggleScale)
   const toggleFollow = useStore((s) => s.toggleFollow)
+  const seek = useStore((s) => s.seek)
+  const stepBy = useStore((s) => s.stepBy)
+
+  const total = journey.steps.length
+  const scrub = (stepIndex + progress) / total
 
   return (
     <div className="timeline">
@@ -297,33 +302,110 @@ export function Timeline({ journey }) {
         })}
       </div>
 
+      <input
+        className="scrubber__range"
+        type="range"
+        min={0}
+        max={1000}
+        value={Math.round(scrub * 1000)}
+        onChange={(e) => seek(Number(e.target.value) / 1000)}
+      />
+
       <div className="controls">
-        <button className="ctrl ctrl--primary" onClick={togglePlay}>
-          {playing ? 'Pause' : 'Play'}
-        </button>
-        <button className="ctrl" onClick={restart}>Restart</button>
+        <div className="controls__group">
+          <button className={`ctrl ${scale === 'synapse' ? 'is-active' : ''}`} onClick={toggleScale}>
+            {scale === 'synapse' ? 'Back to brain' : 'Zoom to synapse'}
+          </button>
+          <button className={`ctrl ${follow ? 'is-active' : ''}`} onClick={toggleFollow}>
+            {follow ? 'Camera: following' : 'Camera: free'}
+          </button>
+          <NotesButton />
+        </div>
 
-        <button className={`ctrl ${scale === 'synapse' ? 'is-active' : ''}`} onClick={toggleScale}>
-          {scale === 'synapse' ? 'Back to brain' : 'Zoom to synapse'}
-        </button>
-        <button className={`ctrl ${follow ? 'is-active' : ''}`} onClick={toggleFollow}>
-          {follow ? 'Camera: following' : 'Camera: free'}
-        </button>
+        <div className="transport">
+          <button
+            className="transport__btn"
+            onClick={() => stepBy(-1)}
+            disabled={stepIndex === 0}
+            aria-label="Previous step"
+          >
+            <SkipIcon />
+          </button>
+          <button
+            className="transport__btn transport__btn--primary"
+            onClick={togglePlay}
+            aria-label={playing ? 'Pause' : 'Play'}
+          >
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button
+            className="transport__btn"
+            onClick={() => stepBy(1)}
+            disabled={stepIndex === total - 1}
+            aria-label="Next step"
+          >
+            <SkipIcon flip />
+          </button>
+          <button className="ctrl ctrl--tiny transport__restart" onClick={restart} aria-label="Restart">
+            <RestartIcon />
+          </button>
+        </div>
 
-        <NotesButton />
-
-        <div className="speeds">
-          {[0.5, 1, 2].map((s) => (
-            <button
-              key={s}
-              className={`ctrl ctrl--tiny ${speed === s ? 'is-active' : ''}`}
-              onClick={() => setSpeed(s)}
-            >
-              {s}×
-            </button>
-          ))}
+        <div className="controls__group controls__group--right">
+          <div className="speeds">
+            {[0.5, 1, 2].map((s) => (
+              <button
+                key={s}
+                className={`ctrl ctrl--tiny ${speed === s ? 'is-active' : ''}`}
+                onClick={() => setSpeed(s)}
+              >
+                {s}×
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>
+  )
+}
+
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+      <path d="M7 4.5v15l13-7.5-13-7.5z" />
+    </svg>
+  )
+}
+
+function PauseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+      <rect x="6" y="4.5" width="4.5" height="15" rx="1" />
+      <rect x="13.5" y="4.5" width="4.5" height="15" rx="1" />
+    </svg>
+  )
+}
+
+function SkipIcon({ flip }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="currentColor"
+      style={flip ? { transform: 'scaleX(-1)' } : undefined}
+    >
+      <path d="M6 5v14l11-7-11-7z" />
+      <rect x="17" y="5" width="2.2" height="14" />
+    </svg>
+  )
+}
+
+function RestartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+    </svg>
   )
 }
