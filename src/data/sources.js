@@ -13,6 +13,102 @@ export const ATTRIBUTION = {
   note: 'Independent project — not affiliated with, or endorsed by, Huberman Lab. Links open the original source.',
 }
 
+// Claims made by the perturbation layer point here by id. Every entry names its
+// publisher, because this layer reaches beyond one podcast into public health
+// bodies and the primary literature — and a user weighing a claim about their
+// own medication should be able to see at a glance who is saying it.
+//
+// Same three rules as above: real checked URLs, our own words, no long
+// paraphrase. Claims about drugs additionally never state a dose.
+export const CLAIM_SOURCES = {
+  sleep_basics: {
+    publisher: 'NINDS (NIH)',
+    title: 'Brain Basics: Understanding Sleep',
+    url: 'https://www.ninds.nih.gov/health-information/public-education/brain-basics/brain-basics-understanding-sleep',
+  },
+  sleep_amygdala: {
+    publisher: 'Huberman Lab',
+    title: 'Essentials: Master Your Sleep & Be More Alert When Awake',
+    url: 'https://www.hubermanlab.com/episode/essentials-master-your-sleep-be-more-alert-when-awake',
+  },
+  caffeine_huberman: {
+    publisher: 'Huberman Lab',
+    title: 'Using Caffeine to Optimize Mental & Physical Performance',
+    url: 'https://www.hubermanlab.com/episode/using-caffeine-to-optimize-mental-and-physical-performance',
+  },
+  alcohol_niaaa: {
+    publisher: 'NIAAA (NIH)',
+    title: 'Alcohol\'s Effects on the Body',
+    url: 'https://www.niaaa.nih.gov/alcohols-effects-health/alcohols-effects-body',
+  },
+  alcohol_huberman: {
+    publisher: 'Huberman Lab',
+    title: 'What Alcohol Does to Your Body, Brain & Health',
+    url: 'https://www.hubermanlab.com/episode/what-alcohol-does-to-your-body-brain-health',
+  },
+  nicotine_nida: {
+    publisher: 'NIDA (NIH)',
+    title: 'Cigarettes and Other Tobacco Products (DrugFacts)',
+    url: 'https://nida.nih.gov/publications/drugfacts/cigarettes-other-tobacco-products',
+  },
+  addiction_nida: {
+    publisher: 'NIDA (NIH)',
+    title: 'Drugs, Brains, and Behavior: The Science of Addiction',
+    url: 'https://nida.nih.gov/publications/drugs-brains-behavior-science-addiction',
+  },
+  cannabis_nida: {
+    publisher: 'NIDA (NIH)',
+    title: 'Cannabis (Marijuana) research topic',
+    url: 'https://nida.nih.gov/research-topics/cannabis-marijuana',
+  },
+  cannabis_huberman: {
+    publisher: 'Huberman Lab',
+    title: 'The Effects of Cannabis on the Brain & Body',
+    url: 'https://www.hubermanlab.com/episode/the-effects-of-cannabis-marijuana-on-the-brain-and-body',
+  },
+  adhd_nimh: {
+    publisher: 'NIMH (NIH)',
+    title: 'Attention-Deficit/Hyperactivity Disorder (ADHD)',
+    url: 'https://www.nimh.nih.gov/health/topics/attention-deficit-hyperactivity-disorder-adhd',
+  },
+  adhd_huberman: {
+    publisher: 'Huberman Lab',
+    title: 'ADHD & How Anyone Can Improve Their Focus',
+    url: 'https://www.hubermanlab.com/episode/adhd-and-how-anyone-can-improve-their-focus',
+  },
+  anxiety_nimh: {
+    publisher: 'NIMH (NIH)',
+    title: 'Anxiety Disorders',
+    url: 'https://www.nimh.nih.gov/health/topics/anxiety-disorders',
+  },
+  depression_nimh: {
+    publisher: 'NIMH (NIH)',
+    title: 'Depression',
+    url: 'https://www.nimh.nih.gov/health/topics/depression',
+  },
+  depression_huberman: {
+    publisher: 'Huberman Lab',
+    title: 'Understanding & Conquering Depression',
+    url: 'https://www.hubermanlab.com/episode/understanding-and-conquering-depression',
+  },
+  serotonin_review: {
+    publisher: 'Molecular Psychiatry',
+    title: 'The serotonin theory of depression: a systematic umbrella review',
+    url: 'https://www.nature.com/articles/s41380-022-01661-0',
+  },
+  dopamine_huberman: {
+    publisher: 'Huberman Lab',
+    title: 'Controlling Your Dopamine For Motivation, Focus & Satisfaction',
+    url: 'https://www.hubermanlab.com/episode/controlling-your-dopamine-for-motivation-focus-and-satisfaction',
+  },
+}
+
+export const CONFIDENCE_MEANING = {
+  established: 'Well supported and not seriously disputed.',
+  hypothesis: 'A leading explanation, but still an explanation — not a measurement.',
+  contested: 'Actively disputed, or shown not to hold as a general account. Read this one carefully.',
+}
+
 export const JOURNEY_SOURCES = {
   circadian: {
     practice: [

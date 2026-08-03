@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { NODES } from '../data/atlas'
 import { makeArc } from './geometry'
 import { useStore } from '../store'
+import { getSpace } from './labelBus'
 
 extend({ OrbitControls })
 
@@ -12,6 +13,7 @@ extend({ OrbitControls })
 // user's orbit angle survives every automatic move — we only ever take over
 // the target and the distance, never the direction they chose to look from.
 const damp = THREE.MathUtils.damp
+const WORLD_UP = new THREE.Vector3(0, 1, 0)
 
 export default function CameraRig({ enabled = true }) {
   const camera = useThree((s) => s.camera)
@@ -23,6 +25,16 @@ export default function CameraRig({ enabled = true }) {
   const desired = useMemo(() => new THREE.Vector3(), [])
   const spherical = useMemo(() => new THREE.Spherical(), [])
   const offset = useMemo(() => new THREE.Vector3(), [])
+  const camRight = useMemo(() => new THREE.Vector3(), [])
+  const camUp = useMemo(() => new THREE.Vector3(), [])
+  // Scratch for working out which way to face a playing step.
+  const chord = useMemo(() => new THREE.Vector3(), [])
+  const from = useMemo(() => new THREE.Vector3(), [])
+  const side = useMemo(() => new THREE.Vector3(), [])
+  const view = useMemo(() => new THREE.Vector3(), [])
+  const aimSph = useMemo(() => new THREE.Spherical(), [])
+  // target + the user's pan; what the camera actually looks at this frame.
+  const aimed = useMemo(() => new THREE.Vector3(), [])
   const distance = useRef(10)
   // The rig re-centers distance to a computed target every frame (following a
   // journey, framing the synapse, etc). A plain mouse-wheel zoom would get
@@ -30,6 +42,20 @@ export default function CameraRig({ enabled = true }) {
   // input as an independent multiplier and fold it into every computed
   // distance instead of letting OrbitControls drive the radius directly.
   const zoom = useRef(1)
+  // Dragging orbits the model by default. Panning — moving the brain like a map
+  // — is the modifier gesture: ctrl/cmd + drag, or a middle-drag. Same trick as
+  // the zoom above: the rig recomputes the target every frame, so a pan cannot
+  // live in OrbitControls' own target — it is tracked here as a world-space
+  // offset and folded into whatever target the rig arrives at.
+  const pan = useRef(new THREE.Vector3())
+  // Where the cursor was on the last wheel event, in NDC. While it is fresh the
+  // rig nudges the pan every frame so the world point under the cursor stays put
+  // as the distance damps in — zoom-to-cursor that survives the damping.
+  const zoomAnchor = useRef({ x: 0, y: 0, age: Infinity })
+  // Seconds since the user last orbited by hand. The rig backs off its own
+  // angle steering for a moment afterwards rather than dragging the view out
+  // from under them mid-gesture.
+  const orbitAge = useRef(Infinity)
   // When set, the rig also steers the viewing angle — used to swing round to a
   // near side-on view at the synapse, where a cross-section reads far better
   // than the three-quarter angle that suits the whole brain.
@@ -52,19 +78,130 @@ export default function CameraRig({ enabled = true }) {
     const el = gl.domElement
     const onWheel = (e) => {
       e.preventDefault()
-      const factor = Math.exp(e.deltaY * 0.0015)
+      // Trackpad pinch arrives as a wheel event with ctrlKey set, and at a much
+      // coarser deltaY than a two-finger scroll — scale it down so a pinch and a
+      // scroll cover comparable ground.
+      const factor = Math.exp(e.deltaY * (e.ctrlKey ? 0.0006 : 0.0015))
       zoom.current = THREE.MathUtils.clamp(zoom.current * factor, 0.12, 3)
+
+      const rect = el.getBoundingClientRect()
+      zoomAnchor.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+      zoomAnchor.current.y = -(((e.clientY - rect.top) / rect.height) * 2 - 1)
+      zoomAnchor.current.age = 0
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [gl])
 
+  // --- map-style panning ----------------------------------------------------
+  useEffect(() => {
+    const el = gl.domElement
+    const right = new THREE.Vector3()
+    const up = new THREE.Vector3()
+    let dragging = false
+    let lastX = 0
+    let lastY = 0
+
+    // Orbiting is the default gesture; panning is opt-in with the modifier key
+    // (or a middle-drag, which is what a mouse without a free hand has).
+    const wantsPan = (e) => e.button === 1 || e.ctrlKey || e.metaKey
+
+    // Capture phase, so enableRotate is settled before OrbitControls sees the
+    // same pointerdown and decides whether to start rotating.
+    const onDown = (e) => {
+      if (!wantsPan(e)) {
+        if (controls.current) controls.current.enableRotate = true
+        orbitAge.current = 0
+        return
+      }
+      if (controls.current) controls.current.enableRotate = false
+      dragging = true
+      lastX = e.clientX
+      lastY = e.clientY
+      el.style.cursor = 'grabbing'
+      el.setPointerCapture?.(e.pointerId)
+    }
+
+    // Advertise the mode: the cursor turns into an open hand while the modifier
+    // is down, so panning is discoverable rather than a hidden gesture.
+    const onKey = (e) => {
+      if (dragging) return
+      el.style.cursor = e.ctrlKey || e.metaKey ? 'grab' : ''
+    }
+
+    const onMove = (e) => {
+      if (!dragging) {
+        // A held button we did not claim is OrbitControls rotating.
+        if (e.buttons) orbitAge.current = 0
+        return
+      }
+      const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
+      lastX = e.clientX
+      lastY = e.clientY
+
+      // Pixels to world units at the distance we are currently orbiting from,
+      // so a grabbed point tracks the cursor instead of sliding.
+      const perPixel =
+        (2 * distance.current * Math.tan((camera.fov * Math.PI) / 360)) / el.clientHeight
+      right.setFromMatrixColumn(camera.matrixWorld, 0)
+      up.setFromMatrixColumn(camera.matrixWorld, 1)
+      pan.current.addScaledVector(right, -dx * perPixel)
+      pan.current.addScaledVector(up, dy * perPixel)
+      // Bounded, so the brain can never be dragged off screen and lost.
+      if (pan.current.length() > baseDistance * 0.75) {
+        pan.current.setLength(baseDistance * 0.75)
+      }
+    }
+
+    const onUp = (e) => {
+      dragging = false
+      el.style.cursor = ''
+      el.releasePointerCapture?.(e.pointerId)
+      if (controls.current) controls.current.enableRotate = true
+    }
+
+    el.addEventListener('pointerdown', onDown, { capture: true })
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerup', onUp)
+    el.addEventListener('pointercancel', onUp)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKey)
+    // Middle-drag would otherwise trigger the browser's autoscroll.
+    const noAuxScroll = (e) => e.button === 1 && e.preventDefault()
+    el.addEventListener('mousedown', noAuxScroll)
+    return () => {
+      el.removeEventListener('pointerdown', onDown, { capture: true })
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('pointercancel', onUp)
+      el.removeEventListener('mousedown', noAuxScroll)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
+    }
+  }, [gl, camera, baseDistance])
+
+  // Recentre: forget the pan and the wheel zoom. The rig damps back rather than
+  // snapping, so it reads as the view settling instead of a cut.
+  useEffect(() => {
+    const unsub = useStore.subscribe((s, prev) => {
+      if (s.recenterNonce !== prev.recenterNonce) {
+        pan.current.set(0, 0, 0)
+        zoom.current = 1
+      }
+    })
+    return unsub
+  }, [])
+
   useFrame((_, dt) => {
     const c = controls.current
     if (!c) return
-    const { follow, playing, scale, stepIndex, progress, selectedNode } = useStore.getState()
+    const { follow, playing, scale, stepIndex, progress, dwell } = useStore.getState()
 
     angle.current = follow && scale === 'synapse' ? { phi: 1.42, theta: 0.34 } : null
+
+    const prevDistance = distance.current
+    orbitAge.current += dt
 
     if (enabled && follow && scale === 'brain') {
       const journey = useStore.getState().journey()
@@ -75,18 +212,48 @@ export default function CameraRig({ enabled = true }) {
       const curve = makeArc(NODES[step.from].pos, NODES[step.to].pos)
       const head = curve.getPointAt(THREE.MathUtils.clamp(progress, 0, 1))
 
-      const node = selectedNode && NODES[selectedNode]
-      if (node) desired.set(...node.pos)
-      else desired.copy(head)
+      // Selecting a node no longer moves the camera — a click on a marker
+      // recentres instead, so the rig only ever follows the signal.
+      desired.copy(head)
+
+      // Atlas coordinates are local to the rotated brain group, so a raw copy
+      // would aim the camera a little to one side of the node it is framing.
+      const space = getSpace('brain')
+      if (space && space.scale.x > 0.6) desired.applyMatrix4(space.matrixWorld)
 
       // Tighten in while a step is running, ease back out when it finishes.
       const span = new THREE.Vector3(...NODES[step.from].pos)
         .distanceTo(new THREE.Vector3(...NODES[step.to].pos))
-      const wanted = node
-        ? baseDistance * 0.55
-        : baseDistance * (playing ? 0.62 + Math.min(span, 4) * 0.075 : 0.92)
+      const wanted = baseDistance * (playing ? 0.62 + Math.min(span, 4) * 0.075 : 0.92)
 
-      const lambda = node ? 3.5 : 1.6
+      // Broadside the step. A pathway running straight at the camera reads as a
+      // dot that barely moves, so while a step plays the rig swings round until
+      // the camera looks across the arc rather than along it and the signal
+      // travels the width of the screen. Only the horizontal angle is steered —
+      // the user's chosen height stays theirs — and of the two broadside views
+      // we take whichever is nearer, so it is a short sweep and never a flip.
+      // During the hold at a destination the current step is over, so the rig
+      // spends the pause turning towards the hop about to happen — by the time
+      // the signal sets off again the camera is already broadside to it.
+      const aimStep = dwell > 0 ? (journey.steps[stepIndex + 1] ?? step) : step
+      if (playing && orbitAge.current > 2) {
+        chord.set(...NODES[aimStep.to].pos).sub(from.set(...NODES[aimStep.from].pos))
+        if (space && space.scale.x > 0.6) chord.transformDirection(space.matrixWorld)
+        side.crossVectors(chord, WORLD_UP)
+        // Degenerate for a near-vertical path — every angle is already broadside,
+        // so there is nothing to correct and we leave the view alone.
+        if (side.lengthSq() > 0.02) {
+          side.normalize()
+          view.copy(camera.position).sub(c.target)
+          if (view.dot(side) < 0) side.negate()
+          aimSph.setFromVector3(side)
+          // Faster during the hold: the whole point of the pause is that the
+          // turn lands inside it, rather than trailing into the next step.
+          angle.current = { theta: aimSph.theta, lambda: dwell > 0 ? 2.4 : 0.9 }
+        }
+      }
+
+      const lambda = 1.6
       target.x = damp(target.x, desired.x, lambda, dt)
       target.y = damp(target.y, desired.y, lambda, dt)
       target.z = damp(target.z, desired.z, lambda, dt)
@@ -111,18 +278,51 @@ export default function CameraRig({ enabled = true }) {
       distance.current = damp(distance.current, baseDistance * zoom.current, 2, dt)
     }
 
+    // Zoom-to-cursor. The distance damps in over several frames, so instead of
+    // one jump at wheel time we correct the pan every frame by however much the
+    // distance actually moved: the world point under the cursor sits at
+    // `aim + right*x*halfW + up*y*halfH`, and scaling the distance by f scales
+    // that offset by f too, so shifting the aim by (1 - f) * offset pins it.
+    // Recomputed from the live distance each frame, so it self-corrects.
+    zoomAnchor.current.age += dt
+    const f = prevDistance > 0 ? distance.current / prevDistance : 1
+    if (zoomAnchor.current.age < 0.5 && Math.abs(f - 1) > 1e-5) {
+      const halfH = prevDistance * Math.tan((camera.fov * Math.PI) / 360)
+      camRight.setFromMatrixColumn(camera.matrixWorld, 0)
+      camUp.setFromMatrixColumn(camera.matrixWorld, 1)
+      pan.current.addScaledVector(camRight, (1 - f) * zoomAnchor.current.x * halfH * camera.aspect)
+      pan.current.addScaledVector(camUp, (1 - f) * zoomAnchor.current.y * halfH)
+      if (pan.current.length() > baseDistance * 0.75) {
+        pan.current.setLength(baseDistance * 0.75)
+      }
+    }
+
+    // The user's pan rides on top of whatever target the rig just computed, the
+    // same way their wheel zoom rides on top of the computed distance. Derived
+    // into `aimed` rather than added to `target`, which is damped and persists —
+    // folding it in would re-add the offset on every frame.
+    aimed.copy(target).add(pan.current)
+
     // Preserve the user's orbit angle, override only target + distance.
     offset.copy(camera.position).sub(c.target)
     spherical.setFromVector3(offset)
     spherical.radius = distance.current
     if (angle.current) {
-      spherical.phi = damp(spherical.phi, angle.current.phi, 1.3, dt)
-      spherical.theta = damp(spherical.theta, angle.current.theta, 1.3, dt)
+      const { phi, theta, lambda = 1.3 } = angle.current
+      if (phi != null) spherical.phi = damp(spherical.phi, phi, lambda, dt)
+      if (theta != null) {
+        // Theta is an angle, so damping it raw can send the camera the long way
+        // round; rebase the goal into the turn nearest where we already are.
+        let goal = theta
+        const turns = Math.round((spherical.theta - goal) / (Math.PI * 2))
+        goal += turns * Math.PI * 2
+        spherical.theta = damp(spherical.theta, goal, lambda, dt)
+      }
     }
     offset.setFromSpherical(spherical)
 
-    c.target.copy(target)
-    camera.position.copy(target).add(offset)
+    c.target.copy(aimed)
+    camera.position.copy(aimed).add(offset)
     c.update()
   })
 

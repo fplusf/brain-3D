@@ -1,9 +1,20 @@
 import {
-  JOURNEYS, METERS, MOLECULES, MOLECULE_NOTES, NODES, SYNAPSE_PHASES,
+  METERS, MOLECULES, MOLECULE_NOTES, NODES, SYNAPSE_PHASES,
 } from '../data/atlas'
-import { useStore, meterValues } from '../store'
+import { MECHANISMS, LOCUS_LABEL } from '../data/mechanisms'
+import { PERTURBATION_BY_ID } from '../data/perturbations'
+import { useStore } from '../store'
+import { labelFor } from '../engine/resolver'
+import { useResolved } from '../engine/useResolved'
 import { JOURNEY_SOURCES, ATTRIBUTION } from '../data/sources'
 import { NotesButton } from './NotesSheet'
+import { ClaimList, ConfidenceBadge } from './Confidence'
+import { Icon } from './icons'
+import TimeScrubber from './TimeScrubber'
+import StackTray from './StackTray'
+import AdvisoryBanner from './AdvisoryBanner'
+
+export { default as Library } from './Library'
 
 // Practical takeaways plus links out. Deliberately at the bottom of the panel:
 // the visualisation is the point, this is where to go once it has landed.
@@ -41,55 +52,80 @@ function GoDeeper({ journeyId }) {
   )
 }
 
-export function JourneyPicker() {
-  const journeyId = useStore((s) => s.journeyId)
-  const selectJourney = useStore((s) => s.selectJourney)
+// ---------- the sticky chart -------------------------------------------------
+// This never scrolls out of the panel. Whatever you are reading above it, the
+// consequence of the current stack is on screen — which is the only way the
+// reading and the numbers stay connected to each other.
+function Meters() {
+  const resolved = useResolved()
+  const focusMeter = useStore((s) => s.focusMeter)
+  const setFocusMeter = useStore((s) => s.setFocusMeter)
+  const stack = useStore((s) => s.stack)
+  const { meters, trueMeters, attribution } = resolved
 
-  return (
-    <aside className="panel panel--left">
-      <div className="brand">
-        <span className="brand__mark" />
-        <div>
-          <h1>Neuroflow</h1>
-          <p>Trace a signal from the world to your state of mind</p>
-        </div>
-      </div>
-
-      <div className="journeys">
-        {JOURNEYS.map((j) => (
-          <button
-            key={j.id}
-            className={`journey ${j.id === journeyId ? 'is-active' : ''}`}
-            style={{ '--tint': j.tint }}
-            onClick={() => selectJourney(j.id)}
-          >
-            <span className="journey__title">{j.title}</span>
-            <span className="journey__tagline">{j.tagline}</span>
-            <span className="journey__question">{j.question}</span>
-          </button>
-        ))}
-      </div>
-    </aside>
-  )
-}
-
-function Meters({ journey }) {
-  const stepIndex = useStore((s) => s.stepIndex)
-  const progress = useStore((s) => s.progress)
-  const values = meterValues(journey, stepIndex, progress)
+  const active = stack.filter((e) => e.on).length
+  const contributions = attribution[focusMeter] ?? []
 
   return (
     <div className="meters">
-      <h3>Resulting state</h3>
-      {METERS.map((m) => (
-        <div className="meter" key={m.id}>
-          <span className="meter__label">{m.label}</span>
-          <div className="meter__track">
-            <div className="meter__fill" style={{ width: `${values[m.id]}%`, background: m.color }} />
-            <div className="meter__baseline" />
-          </div>
-        </div>
-      ))}
+      <div className="meters__head">
+        <h3>Resulting state</h3>
+        <span className="meters__note">
+          {active ? `${active} applied` : 'healthy control'}
+        </span>
+      </div>
+
+      {METERS.map((m) => {
+        const value = meters[m.id]
+        const truth = trueMeters[m.id]
+        // Where the two diverge, something in the stack is hiding a signal
+        // rather than changing it. Caffeine on sleep pressure is the case this
+        // exists for, and the gap closing is the crash.
+        const masked = Math.abs(truth - value) > 1.5
+        return (
+          <button
+            key={m.id}
+            className={`meter ${focusMeter === m.id ? 'is-focus' : ''}`}
+            onClick={() => setFocusMeter(m.id)}
+            style={{ '--tint': m.color }}
+          >
+            <span className="meter__label">{m.label}</span>
+            <span className="meter__track">
+              <span className="meter__fill" style={{ width: `${value}%`, background: m.color }} />
+              <span className="meter__baseline" />
+              {masked && (
+                <span
+                  className="meter__ghost"
+                  style={{ left: `${truth}%` }}
+                  title={`Actually ${Math.round(truth)} — currently masked`}
+                />
+              )}
+            </span>
+            <span className="meter__value">{Math.round(value)}</span>
+          </button>
+        )
+      })}
+
+      {/* Meter attribution: the resolver already computes each perturbation's
+          contribution, so "why do I feel jittery" is just that list, surfaced. */}
+      <div className="attr">
+        <span className="attr__head">{labelFor(focusMeter)} — what is moving it</span>
+        {contributions.length ? (
+          <ul className="attr__list">
+            {contributions.map((c) => (
+              <li key={c.perturbationId} className={c.coupling ? 'is-coupling' : ''}>
+                <span className="attr__dot" style={{ background: c.color ?? '#8f9bc4' }} />
+                <span className="attr__label">{c.label}</span>
+                <span className={`attr__delta ${c.delta > 0 ? 'is-up' : 'is-down'}`}>
+                  {c.delta > 0 ? '+' : '−'}{Math.abs(Math.round(c.delta))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="attr__empty">Nothing applied is moving it — this is the journey alone.</p>
+        )}
+      </div>
     </div>
   )
 }
@@ -129,12 +165,166 @@ function MoleculeCard({ id }) {
   )
 }
 
+// ---------- the perturbation card -------------------------------------------
+function ProfileFacts({ perturbation }) {
+  const p = perturbation.profile ?? {}
+  const intensities = useResolved().intensities[perturbation.id]
+
+  if (p.persistent) {
+    return (
+      <dl className="facts">
+        <dt>Timescale</dt>
+        <dd>Persistent — it does not rise or wash out, so there is no curve to scrub.</dd>
+        <dt>Right now</dt>
+        <dd>Fully applied.</dd>
+      </dl>
+    )
+  }
+
+  const hours = (m) => (m >= 60 ? `${(m / 60).toFixed(m % 60 ? 1 : 0)}h` : `${m} min`)
+  return (
+    <dl className="facts">
+      <dt>Fast track</dt>
+      <dd>
+        Peaks at {hours(p.onsetMin ?? 0)}, then halves every {hours(p.halfLifeMin ?? 0)}.
+        {p.initial ? ' Starts partly present rather than at zero.' : ''}
+      </dd>
+      {p.adaptive && (
+        <>
+          <dt>Slow track</dt>
+          <dd>
+            Starts mattering around day {p.adaptive.onsetDays}, fully in by day{' '}
+            {p.adaptive.fullEffectDays}. {p.adaptive.note}
+          </dd>
+        </>
+      )}
+      <dt>Right now</dt>
+      <dd>
+        {Math.round((intensities?.fast ?? 0) * 100)}% on the fast track
+        {p.adaptive ? `, ${Math.round((intensities?.slow ?? 0) * 100)}% on the slow one` : ''}.
+      </dd>
+    </dl>
+  )
+}
+
+function PerturbationDetail({ id }) {
+  const setFocus = useStore((s) => s.setFocus)
+  const remove = useStore((s) => s.removePerturbation)
+  const notes = useResolved().notes
+  const stack = useStore((s) => s.stack)
+  const p = PERTURBATION_BY_ID[id]
+  if (!p) return null
+
+  const mechanism = MECHANISMS[p.mechanismId]
+  const mine = notes.filter((n) => n.perturbationId === id)
+  const target = p.treats ? PERTURBATION_BY_ID[p.treats] : null
+  const targetActive = target && stack.some((e) => e.id === target.id && e.on)
+
+  const KIND = { state: 'Transient state', condition: 'Persistent condition', intervention: 'Intervention' }
+
+  return (
+    <div className="detail" style={{ '--tint': p.color }}>
+      <button className="back" onClick={() => setFocus(null)}>← Back to the pathway step</button>
+
+      <div className="pdetail__head">
+        <span className="pdetail__icon"><Icon name={p.icon} size={26} /></span>
+        <div>
+          <span className="chip" style={{ '--tint': p.color }}>{KIND[p.kind]}</span>
+          <h2>{p.label}</h2>
+        </div>
+      </div>
+      <p className="detail__short">{p.sublabel}</p>
+
+      {target && (
+        <p className={`pdetail__target ${targetActive ? '' : 'is-warn'}`}>
+          {targetActive
+            ? `Acting on ${target.label}, which is in the stack — watch it work at the exact step that was weakened.`
+            : `This is aimed at ${target.label}. With no condition to act on there is nothing for it to repair.`}
+        </p>
+      )}
+
+      {mechanism && (
+        <div className="mech" style={{ '--tint': MOLECULES[mechanism.molecule]?.color ?? p.color }}>
+          <span className="mech__locus">{LOCUS_LABEL[mechanism.locus]}</span>
+          <strong>{mechanism.headline}</strong>
+          <p>{mechanism.detail}</p>
+          <span className="mech__mol">
+            <span className="mech__dot" />
+            {MOLECULES[mechanism.molecule]?.name}
+            {mechanism.blocked && ' · blocked'}
+          </span>
+        </div>
+      )}
+
+      {mine.length > 0 && (
+        <>
+          <h3 className="section-label">What changes, step by step</h3>
+          <ul className="peffects">
+            {mine.map((n, i) => (
+              <li key={i} className={`peffect peffect--${n.confidence}`}>
+                <span className="peffect__where">
+                  {n.step === 'all' ? 'Throughout' : `Step ${n.step + 1}`}
+                </span>
+                <p>{n.note}</p>
+                {n.confidence !== 'established' && <ConfidenceBadge level={n.confidence} />}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3 className="section-label">Timescale</h3>
+      <ProfileFacts perturbation={p} />
+
+      <h3 className="section-label">What we actually know</h3>
+      <ClaimList claims={p.claims} />
+
+      {p.advisory && <p className="pdetail__advisory">{p.advisory}</p>}
+
+      <MoleculeCard id={mechanism?.molecule} />
+
+      <button className="ctrl pdetail__remove" onClick={() => remove(id)}>
+        Remove from the stack
+      </button>
+    </div>
+  )
+}
+
+// ---------- stack summary at the top of the panel ---------------------------
+function StackSummary() {
+  const stack = useStore((s) => s.stack)
+  const focusId = useStore((s) => s.focusId)
+  const focusPerturbation = useStore((s) => s.focusPerturbation)
+  if (!stack.length) return null
+
+  return (
+    <div className="ssum">
+      <h3 className="section-label section-label--tight">Applied</h3>
+      {stack.map(({ id, on }) => {
+        const p = PERTURBATION_BY_ID[id]
+        if (!p) return null
+        return (
+          <button
+            key={id}
+            className={`ssum__row ${on ? '' : 'is-off'} ${focusId === id ? 'is-focus' : ''}`}
+            style={{ '--tint': p.color }}
+            onClick={() => focusPerturbation(id)}
+          >
+            <span className="ssum__icon"><Icon name={p.icon} size={15} /></span>
+            <span className="ssum__label">{p.label}</span>
+            <span className="ssum__kind">{on ? p.kind : 'muted'}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function SynapseGuide() {
   const phase = useStore((s) => s.synapsePhase)
-  const journeyId = useStore((s) => s.journeyId)
-  const stepIndex = useStore((s) => s.stepIndex)
-  const journey = JOURNEYS.find((j) => j.id === journeyId)
-  const step = journey.steps[stepIndex]
+  const resolved = useResolved()
+  const step = resolved.step
+  const driver = step.drivenBy ? PERTURBATION_BY_ID[step.drivenBy] : null
 
   return (
     <div className="detail">
@@ -144,6 +334,16 @@ function SynapseGuide() {
         This is the machinery behind every arrow in the pathway view — the point where an
         electrical signal becomes a chemical one and back again.
       </p>
+
+      {driver && (
+        <p className="synapse__driver" style={{ '--tint': driver.color }}>
+          <Icon name={driver.icon} size={15} />
+          <span>
+            <strong>{driver.label}</strong> is acting here — the molecule and the receptor state you
+            are looking at are its doing, not the healthy pathway&apos;s.
+          </span>
+        </p>
+      )}
 
       <ol className="phases">
         {SYNAPSE_PHASES.map((p, i) => (
@@ -164,9 +364,17 @@ function SynapseGuide() {
 
 function StepDetail({ journey }) {
   const stepIndex = useStore((s) => s.stepIndex)
-  const step = journey.steps[stepIndex]
-  const molecule = MOLECULES[step.molecule]
+  const resolved = useResolved()
   const setScale = useStore((s) => s.setScale)
+  const setFocus = useStore((s) => s.setFocus)
+  const step = journey.steps[stepIndex]
+  const molecule = MOLECULES[resolved.step.molecule] ?? MOLECULES[step.molecule]
+  const confidence = resolved.stepConfidence[stepIndex]
+
+  // Anything the stack is saying about the arrow currently on screen.
+  const onThisStep = resolved.notes.filter(
+    (n) => n.step === 'all' || n.step === stepIndex,
+  )
 
   return (
     <div className="detail">
@@ -179,6 +387,33 @@ function StepDetail({ journey }) {
       <h2>{step.title}</h2>
       <p>{step.body}</p>
 
+      {confidence !== 'established' && (
+        <p className="step__conf">
+          <ConfidenceBadge level={confidence} />
+          <span>
+            Something in the stack is modifying this step on a claim that is not settled — which is
+            why the pathway is drawn dashed rather than solid.
+          </span>
+        </p>
+      )}
+
+      {onThisStep.length > 0 && (
+        <div className="diffs">
+          <h3 className="section-label section-label--tight">The stack changes this step</h3>
+          {onThisStep.map((n, i) => (
+            <button
+              key={i}
+              className={`diff diff--${n.confidence}`}
+              style={{ '--tint': n.color }}
+              onClick={() => setFocus(n.perturbationId)}
+            >
+              <span className="diff__who">{n.label}</span>
+              <span className="diff__note">{n.note}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <button className="zoom-cta" onClick={() => setScale('synapse')}>
         <span className="zoom-cta__kind">Zoom in · Z</span>
         <span className="zoom-cta__title">See this happen at the synapse</span>
@@ -187,7 +422,7 @@ function StepDetail({ journey }) {
         </span>
       </button>
 
-      <MoleculeCard id={step.molecule} />
+      <MoleculeCard id={resolved.step.molecule} />
 
       <h3 className="section-label">Structures in this step</h3>
       <StructureBrief id={step.from} />
@@ -233,17 +468,29 @@ export function DetailPanel({ journey }) {
   const selectedNode = useStore((s) => s.selectedNode)
   const selectNode = useStore((s) => s.selectNode)
   const scale = useStore((s) => s.scale)
+  const focusId = useStore((s) => s.focusId)
 
   return (
     <aside className="panel panel--right">
-      {scale === 'synapse' ? (
-        <SynapseGuide />
-      ) : selectedNode ? (
-        <NodeDetail id={selectedNode} onBack={() => selectNode(null)} />
-      ) : (
-        <StepDetail journey={journey} />
-      )}
-      <Meters journey={journey} />
+      {/* Scrolls. However long it gets, the chart below does not move. */}
+      <div className="panel__scroll">
+        <AdvisoryBanner />
+        <StackSummary />
+        {scale === 'synapse' ? (
+          <SynapseGuide />
+        ) : focusId ? (
+          <PerturbationDetail id={focusId} />
+        ) : selectedNode ? (
+          <NodeDetail id={selectedNode} onBack={() => selectNode(null)} />
+        ) : (
+          <StepDetail journey={journey} />
+        )}
+      </div>
+
+      {/* Pinned. */}
+      <div className="panel__sticky">
+        <Meters />
+      </div>
     </aside>
   )
 }
@@ -251,9 +498,46 @@ export function DetailPanel({ journey }) {
 function Outcome({ journey }) {
   const stepIndex = useStore((s) => s.stepIndex)
   const progress = useStore((s) => s.progress)
+  const stack = useStore((s) => s.stack)
   const done = stepIndex === journey.steps.length - 1 && progress >= 1
   if (!done) return null
-  return <p className="outcome" style={{ '--tint': journey.tint }}>{journey.outcome}</p>
+  return (
+    <p className="outcome" style={{ '--tint': journey.tint }}>
+      {journey.outcome}
+      {stack.some((e) => e.on) && (
+        <em> That is the healthy chain. What you are watching is that chain with the stack applied on top.</em>
+      )}
+    </p>
+  )
+}
+
+// The stack reduced to icons: enough to see what is applied without spending a
+// row on it. Clicking one opens its detail in the right panel.
+function MiniStack() {
+  const stack = useStore((s) => s.stack)
+  const focusPerturbation = useStore((s) => s.focusPerturbation)
+  if (!stack.length) return null
+
+  return (
+    <span className="ministack">
+      {stack.map(({ id, on }) => {
+        const p = PERTURBATION_BY_ID[id]
+        if (!p) return null
+        return (
+          <button
+            key={id}
+            className={`ministack__chip ${on ? '' : 'is-off'}`}
+            style={{ '--tint': p.color }}
+            onClick={() => focusPerturbation(id)}
+            title={p.label}
+            aria-label={p.label}
+          >
+            <Icon name={p.icon} size={14} />
+          </button>
+        )
+      })}
+    </span>
+  )
 }
 
 export function Timeline({ journey }) {
@@ -263,29 +547,97 @@ export function Timeline({ journey }) {
   const speed = useStore((s) => s.speed)
   const scale = useStore((s) => s.scale)
   const follow = useStore((s) => s.follow)
+  const timeMode = useStore((s) => s.timeMode)
+  const dockOpen = useStore((s) => s.dockOpen)
+  const toggleDock = useStore((s) => s.toggleDock)
+  const resolved = useResolved()
   const setStep = useStore((s) => s.setStep)
   const togglePlay = useStore((s) => s.togglePlay)
   const setSpeed = useStore((s) => s.setSpeed)
   const restart = useStore((s) => s.restart)
   const toggleScale = useStore((s) => s.toggleScale)
   const toggleFollow = useStore((s) => s.toggleFollow)
+  const recenter = useStore((s) => s.recenter)
+  const setTimeMode = useStore((s) => s.setTimeMode)
   const seek = useStore((s) => s.seek)
   const stepBy = useStore((s) => s.stepBy)
 
   const total = journey.steps.length
   const scrub = (stepIndex + progress) / total
+  // No time axis unless something transient is applied — a persistent condition
+  // has no curve, and offering to scrub one would be a lie.
+  const canTime = resolved.hasTransient
+
+  // Collapsed by default: this panel is an overlay on the brain, and the brain is
+  // the product. Everything needed to keep watching — scrub, step, play, and the
+  // stack as icon chips — stays in the slim bar; the reading surfaces open on
+  // demand.
+  if (!dockOpen) {
+    return (
+      <div className="timeline is-collapsed">
+        <input
+          className="scrubber__range scrubber__range--edge"
+          type="range"
+          min={0}
+          max={1000}
+          value={Math.round(scrub * 1000)}
+          onChange={(e) => seek(Number(e.target.value) / 1000)}
+          aria-label="Step scrubber"
+        />
+
+        <div className="dock">
+          <button className="dock__grip" onClick={toggleDock} aria-expanded={false} title="Show controls">
+            <Icon name="chevronUp" size={15} />
+          </button>
+
+          <span className="dock__step">
+            <span className="dock__index">{String(stepIndex + 1).padStart(2, '0')}</span>
+            <span className="dock__title">{journey.steps[stepIndex].title}</span>
+          </span>
+
+          <MiniStack />
+
+          <div className="transport transport--slim">
+            <button className="transport__btn" onClick={() => stepBy(-1)} disabled={stepIndex === 0} aria-label="Previous step">
+              <SkipIcon flip />
+            </button>
+            <button
+              className="transport__btn transport__btn--primary"
+              onClick={togglePlay}
+              aria-label={playing ? 'Pause' : 'Play'}
+            >
+              {playing ? <PauseIcon /> : <PlayIcon />}
+            </button>
+            <button className="transport__btn" onClick={() => stepBy(1)} disabled={stepIndex === total - 1} aria-label="Next step">
+              <SkipIcon />
+            </button>
+          </div>
+
+          <NotesButton />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="timeline">
+      <button className="dock__grip dock__grip--open" onClick={toggleDock} aria-expanded title="Hide controls">
+        <Icon name="chevronDown" size={15} />
+      </button>
+
       <Outcome journey={journey} />
+      <StackTray />
+
+      {timeMode && canTime && <TimeScrubber />}
 
       <div className="timeline__steps">
         {journey.steps.map((step, i) => {
           const state = i < stepIndex ? 'done' : i === stepIndex ? 'active' : 'pending'
+          const confidence = resolved.stepConfidence[i]
           return (
             <button
               key={i}
-              className={`tstep is-${state}`}
+              className={`tstep is-${state} tstep--${confidence}`}
               style={{ '--tint': MOLECULES[step.molecule].color }}
               onClick={() => setStep(i)}
             >
@@ -309,6 +661,7 @@ export function Timeline({ journey }) {
         max={1000}
         value={Math.round(scrub * 1000)}
         onChange={(e) => seek(Number(e.target.value) / 1000)}
+        aria-label="Step scrubber"
       />
 
       <div className="controls">
@@ -318,6 +671,19 @@ export function Timeline({ journey }) {
           </button>
           <button className={`ctrl ${follow ? 'is-active' : ''}`} onClick={toggleFollow}>
             {follow ? 'Camera: following' : 'Camera: free'}
+          </button>
+          <button className="ctrl" onClick={recenter} title="Drop the pan and zoom (C)">
+            <span className="ctrl__icon"><Icon name="center" size={14} /></span>
+            Center
+          </button>
+          <button
+            className={`ctrl ${timeMode && canTime ? 'is-active' : ''}`}
+            onClick={() => setTimeMode(!timeMode)}
+            disabled={!canTime}
+            title={canTime ? 'Show the time axis' : 'Add a state or an intervention to get a time axis'}
+          >
+            <span className="ctrl__icon"><Icon name="clock" size={14} /></span>
+            Time
           </button>
           <NotesButton />
         </div>
@@ -329,7 +695,7 @@ export function Timeline({ journey }) {
             disabled={stepIndex === 0}
             aria-label="Previous step"
           >
-            <SkipIcon />
+            <SkipIcon flip />
           </button>
           <button
             className="transport__btn transport__btn--primary"
@@ -344,7 +710,7 @@ export function Timeline({ journey }) {
             disabled={stepIndex === total - 1}
             aria-label="Next step"
           >
-            <SkipIcon flip />
+            <SkipIcon />
           </button>
           <button className="ctrl ctrl--tiny transport__restart" onClick={restart} aria-label="Restart">
             <RestartIcon />

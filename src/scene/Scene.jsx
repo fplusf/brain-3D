@@ -2,12 +2,14 @@ import { useRef } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame } from '@react-three/fiber'
 import Brain from './Brain'
-import Nodes, { labelItems } from './Nodes'
+import Nodes from './Nodes'
 import Pathways from './Pathways'
 import { LabelProjector } from './Labels'
+import { registerSpace } from './labelBus'
 import Synapse from './Synapse'
 import CameraRig from './CameraRig'
 import { useStore } from '../store'
+import { useResolved } from '../engine/useResolved'
 
 function Clock() {
   const advance = useStore((s) => s.advance)
@@ -17,7 +19,7 @@ function Clock() {
 
 // Both scales live in one scene and cross-fade by scaling in/out, so switching
 // reads as travelling between them rather than swapping diagrams.
-function Scales({ journey, step, stepIndex, scale }) {
+function Scales({ journey, step, stepIndex, scale, resolved, locus }) {
   const brain = useRef()
   const synapse = useRef()
 
@@ -38,13 +40,28 @@ function Scales({ journey, step, stepIndex, scale }) {
 
   return (
     <group>
-      <group ref={brain} rotation={[0, -0.35, 0]}>
+      <group
+        ref={(el) => {
+          brain.current = el
+          registerSpace('brain', el)
+        }}
+        rotation={[0, -0.35, 0]}
+      >
         <Brain tint={journey.tint} />
-        <Pathways journey={journey} stepIndex={stepIndex} />
+        <Pathways journey={journey} stepIndex={stepIndex} resolved={resolved} />
         <Nodes step={step} tint={journey.tint} />
       </group>
-      <group ref={synapse} scale={0.001} visible={false}>
-        <Synapse step={step} />
+      <group
+        ref={(el) => {
+          synapse.current = el
+          registerSpace('synapse', el)
+        }}
+        scale={0.001}
+        visible={false}
+      >
+        {/* Handed the resolved step, not the raw one: same zoom and cross-fade
+            code, different data. */}
+        <Synapse step={resolved.step} locus={locus} />
       </group>
     </group>
   )
@@ -54,6 +71,11 @@ export default function Scene({ journey, stepIndex, labels }) {
   const step = journey.steps[stepIndex]
   const selectNode = useStore((s) => s.selectNode)
   const scale = useStore((s) => s.scale)
+  const resolved = useResolved()
+
+  // The resolver already decided which mechanism owns the live step, so the
+  // scene reads one field and never has to know what a perturbation is.
+  const locus = resolved.step.locus
 
   return (
     <Canvas
@@ -70,7 +92,14 @@ export default function Scene({ journey, stepIndex, labels }) {
       <pointLight position={[-5, -2, -4]} intensity={22} color="#5b7cff" distance={18} />
       <pointLight position={[5, 3, 3]} intensity={16} color="#ff8fd0" distance={18} />
 
-      <Scales journey={journey} step={step} stepIndex={stepIndex} scale={scale} />
+      <Scales
+        journey={journey}
+        step={step}
+        stepIndex={stepIndex}
+        scale={scale}
+        resolved={resolved}
+        locus={locus}
+      />
 
       <LabelProjector items={labels} />
     </Canvas>

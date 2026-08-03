@@ -36,13 +36,13 @@ function Shell({ geometry, wireGeometry, tint }) {
       <mesh geometry={geometry}>
         <meshPhysicalMaterial
           color="#8ea6ff"
-          roughness={0.32}
+          roughness={0.44}
           metalness={0}
-          transmission={0.82}
-          thickness={0.9}
+          transmission={0.6}
+          thickness={0.7}
           ior={1.34}
           transparent
-          opacity={0.42}
+          opacity={0.54}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
@@ -53,7 +53,7 @@ function Shell({ geometry, wireGeometry, tint }) {
           wireframe
           color="#8fd9ff"
           transparent
-          opacity={0.09}
+          opacity={0.05}
           depthWrite={false}
         />
       </mesh>

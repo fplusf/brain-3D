@@ -17,6 +17,17 @@ export const MOLECULES = {
   caffeine:    { name: 'Caffeine',     color: '#c084fc' },
   norepi:      { name: 'Norepinephrine', color: '#60a5fa' },
   electrical:  { name: 'Action potential', color: '#67e8f9' },
+  // added by the perturbation layer
+  gaba:        { name: 'GABA',           color: '#7dd3fc' },
+  glutamate:   { name: 'Glutamate',      color: '#fca5a5' },
+  ethanol:     { name: 'Alcohol',        color: '#d6c39a' },
+  nicotine:    { name: 'Nicotine',       color: '#f0a35e' },
+  acetylcholine: { name: 'Acetylcholine', color: '#a5f3c9' },
+  thc:         { name: 'THC',            color: '#8bd17c' },
+  anandamide:  { name: 'Endocannabinoid', color: '#b6e36b' },
+  ssri:        { name: 'SSRI',           color: '#5eead4' },
+  stimulant:   { name: 'Methylphenidate', color: '#3ba58a' },
+  benzo:       { name: 'Benzodiazepine', color: '#c3b0ff' },
 }
 
 // Shown alongside the molecular view. Kept to what changes how you'd act or
@@ -100,6 +111,60 @@ export const MOLECULE_NOTES = {
     clears: 'n/a',
     note: 'Your clock reads indoor lighting as roughly "still night", which is why it must be outdoors.',
   },
+  gaba: {
+    role: 'The brain\'s main inhibitory signal — the volume knob turned down.',
+    made: 'Converted from glutamate by GAD enzymes',
+    clears: 'Reuptake into neurons and glia',
+    note: 'Alcohol and benzodiazepines do not supply GABA. They make the receptor respond more strongly to the GABA already there.',
+  },
+  ethanol: {
+    role: 'Potentiates inhibition and suppresses excitation at the same time.',
+    made: 'Ingested — a small molecule that crosses everywhere',
+    clears: 'Liver, at a roughly fixed rate rather than a half-life',
+    note: 'It has no single receptor. That non-specificity is why its effects are so broad and so hard to isolate.',
+  },
+  nicotine: {
+    role: 'Activates acetylcholine receptors on dopamine neurons directly.',
+    made: 'Ingested — reaches the brain in about ten seconds when inhaled',
+    clears: 'Half-life around two hours',
+    note: 'The speed is the problem. A fast rise and fall is what a reinforcement circuit reads as a reward worth repeating.',
+  },
+  acetylcholine: {
+    role: 'Gates attention and marks moments worth learning from.',
+    made: 'Basal forebrain and brainstem nuclei',
+    clears: 'Broken down in the cleft by acetylcholinesterase',
+    note: 'Its receptors are what nicotine imitates — hence the name, nicotinic.',
+  },
+  thc: {
+    role: 'Imitates the brain\'s own retrograde "quiet down" messenger.',
+    made: 'Ingested or inhaled',
+    clears: 'Fat-soluble, so it lingers far longer than the felt effect',
+    note: 'The native system fires briefly and locally. THC applies the same brake everywhere, continuously — which is the real difference.',
+  },
+  anandamide: {
+    role: 'Released by the receiving cell to quiet the sending one.',
+    made: 'Made on demand in the postsynaptic membrane — never stored',
+    clears: 'Broken down within seconds by FAAH',
+    note: 'It is the clearest case of a synapse talking backwards, and the only feedback signal here that travels against the arrow.',
+  },
+  ssri: {
+    role: 'Blocks the serotonin transporter so serotonin lingers in the cleft.',
+    made: 'Ingested — the block is in place within hours',
+    clears: 'Days; but the effect that matters is receptor adaptation over weeks',
+    note: 'The gap between "the drug is working" and "the person feels better" is weeks. That gap is the honest part of the story.',
+  },
+  stimulant: {
+    role: 'Blocks dopamine and noradrenaline transporters in the prefrontal cortex.',
+    made: 'Ingested — peaks in roughly one to two hours',
+    clears: 'Half-life around three hours for immediate-release',
+    note: 'Nothing is added here either. Release is unchanged; what changes is how long each release stays readable.',
+  },
+  benzo: {
+    role: 'Makes the GABA-A receptor open wider when GABA arrives.',
+    made: 'Ingested — minutes to an hour',
+    clears: 'Varies enormously by compound',
+    note: 'It cannot act without GABA present, which is exactly why it is a modulator and not a switch.',
+  },
   crh: { role: 'Starts the stress cascade.', made: 'Hypothalamus', clears: 'Minutes', note: 'This is where an electrical event becomes an endocrine one.' },
   acth: { role: 'Carries the stress order to the adrenal glands.', made: 'Pituitary', clears: 'Minutes', note: 'Travels through the bloodstream, so the signal is now whole-body.' },
   adrenaline: { role: 'Instant fight-or-flight mobilisation.', made: 'Adrenal medulla', clears: 'Seconds to minutes', note: 'Faster than cortisol by design — two speeds for one threat.' },
@@ -148,7 +213,7 @@ export const SYNAPSE_PHASES = [
 export const NODES = {
   // ---- external sources -------------------------------------------------
   sunlight: {
-    name: 'Sunlight', group: 'external', pos: [-1.95, 2.45, 1.65],
+    name: 'Sunlight', group: 'external', pos: [-1.95, 2.45, 1.65], icon: 'sun',
     short: 'Broad-spectrum daylight, especially blue wavelengths (~480nm).',
     function: 'Morning light is the single strongest signal your body uses to set its internal clock. A bright morning outdoors can exceed 100,000 lux; even deliberately bright indoor lighting only reaches a few thousand, and an ordinary room far less. Glass strips out much of what the clock is reading, so through a window barely counts.',
     inputs: ['The sun'], outputs: ['Retinal ipRGC activation'],
@@ -156,7 +221,7 @@ export const NODES = {
     related: ['retina', 'scn'],
   },
   meal: {
-    name: 'Dietary protein', group: 'external', pos: [2.25, -1.85, 1.70],
+    name: 'Dietary protein', group: 'external', pos: [2.25, -1.85, 1.70], icon: 'plate',
     short: 'Food containing the amino acid tryptophan.',
     function: 'Your body cannot manufacture tryptophan — it is an essential amino acid, meaning it must be eaten. It is the raw material for serotonin, and therefore for melatonin too. Eggs, fish, poultry, oats, seeds and dairy are dense sources.',
     inputs: ['Diet'], outputs: ['Tryptophan into the bloodstream'],
@@ -164,7 +229,7 @@ export const NODES = {
     related: ['gut', 'raphe'],
   },
   coffee: {
-    name: 'Caffeine', group: 'external', pos: [2.35, 1.30, 1.50],
+    name: 'Caffeine', group: 'external', pos: [2.35, 1.30, 1.50], icon: 'cup',
     short: 'The world\'s most widely used psychoactive drug.',
     function: 'Caffeine is shaped almost exactly like adenosine — the molecule that accumulates all day and makes you sleepy. It slots into adenosine receptors without activating them, so the "you are tired" signal is silenced. Half-life is 5–6 hours, with a quarter still circulating around 12 hours later.',
     inputs: ['Coffee, tea, energy drinks'], outputs: ['Adenosine receptor blockade'],
@@ -172,7 +237,7 @@ export const NODES = {
     related: ['adenosine_r', 'locusCoeruleus'],
   },
   threat: {
-    name: 'Perceived threat', group: 'external', pos: [-2.35, 0.70, 1.70],
+    name: 'Perceived threat', group: 'external', pos: [-2.35, 0.70, 1.70], icon: 'bolt',
     short: 'A sensory event tagged as dangerous — real or imagined.',
     function: 'Crucially, the amygdala does not distinguish a physical threat from an anticipated social one. A hostile email and a snake recruit the same circuitry, which is why psychological stress produces a full-body physiological response.',
     inputs: ['Sight, sound, thought, memory'], outputs: ['Amygdala activation'],
@@ -180,7 +245,7 @@ export const NODES = {
     related: ['amygdala'],
   },
   exercise: {
-    name: 'Exercise', group: 'external', pos: [-2.30, -2.00, 1.10],
+    name: 'Exercise', group: 'external', pos: [-2.30, -2.00, 1.10], icon: 'dumbbell',
     short: 'Sustained skeletal muscle contraction.',
     function: 'Working muscle is an endocrine organ. It secretes myokines into the blood that cross into the brain and trigger growth factor production — which is why exercise is one of the few interventions that measurably grows the human hippocampus.',
     inputs: ['Physical activity'], outputs: ['Myokines', 'Endorphins', 'BDNF'],
@@ -188,7 +253,7 @@ export const NODES = {
     related: ['muscles', 'hippocampus'],
   },
   reward_cue: {
-    name: 'Reward cue', group: 'external', pos: [2.45, 0.15, 0.90],
+    name: 'Reward cue', group: 'external', pos: [2.45, 0.15, 0.90], icon: 'bell',
     short: 'A signal that predicts something good is coming.',
     function: 'Dopamine does not encode pleasure — it encodes *prediction*. The notification sound, the smell of food, the slot machine lever: the cue fires dopamine before the reward arrives. This is precisely why anticipation feels more compelling than getting the thing.',
     inputs: ['Learned associations'], outputs: ['VTA burst firing'],
@@ -198,7 +263,7 @@ export const NODES = {
 
   // ---- body -------------------------------------------------------------
   gut: {
-    name: 'Gut', group: 'body', pos: [1.30, -2.60, 0.90],
+    name: 'Gut', group: 'body', pos: [1.30, -2.60, 0.90], icon: 'gut',
     short: 'Digestive tract — and the body\'s largest serotonin reservoir.',
     function: 'About 90% of the body\'s serotonin lives in the gut, where it drives motility rather than mood. That serotonin cannot cross the blood-brain barrier — but its precursor tryptophan can, which is the real link between diet and mood.',
     inputs: ['Food', 'Microbiome activity'], outputs: ['Tryptophan', 'Vagal signalling'],
@@ -206,7 +271,7 @@ export const NODES = {
     related: ['bloodstream', 'raphe'],
   },
   bloodstream: {
-    name: 'Bloodstream', group: 'body', pos: [0.0, -2.80, 0.35],
+    name: 'Bloodstream', group: 'body', pos: [0.0, -2.80, 0.35], icon: 'drop',
     short: 'Systemic circulation and the blood-brain barrier.',
     function: 'The blood-brain barrier is a selective gate. Small, fat-soluble molecules like caffeine and steroid hormones like cortisol pass freely. Serotonin does not. Whether a molecule can cross determines whether it can change your mind.',
     inputs: ['Nutrients', 'Hormones', 'Drugs'], outputs: ['Delivery to brain tissue'],
@@ -214,7 +279,7 @@ export const NODES = {
     related: ['gut', 'adrenals'],
   },
   adrenals: {
-    name: 'Adrenal glands', group: 'body', pos: [-1.40, -2.70, 0.50],
+    name: 'Adrenal glands', group: 'body', pos: [-1.40, -2.70, 0.50], icon: 'gland',
     short: 'Hormone factories sitting on top of each kidney.',
     function: 'The outer cortex releases cortisol over minutes to hours; the inner medulla dumps adrenaline within seconds. This two-speed design gives you an instant fight-or-flight surge plus a sustained metabolic mobilisation.',
     inputs: ['ACTH from pituitary', 'Direct sympathetic nerves'],
@@ -223,7 +288,7 @@ export const NODES = {
     related: ['pituitary', 'hippocampus'],
   },
   muscles: {
-    name: 'Skeletal muscle', group: 'body', pos: [-1.95, -2.70, 1.05],
+    name: 'Skeletal muscle', group: 'body', pos: [-1.95, -2.70, 1.05], icon: 'muscle',
     short: 'Contractile tissue that doubles as a signalling organ.',
     function: 'During sustained effort, muscle releases myokines such as irisin and cathepsin B. These reach the brain and upregulate BDNF — effectively a chemical message from your body telling your brain it is worth investing in learning.',
     inputs: ['Motor commands'], outputs: ['Myokines', 'Lactate'],
@@ -231,7 +296,7 @@ export const NODES = {
     related: ['bloodstream', 'hippocampus'],
   },
   retina: {
-    name: 'Retina (ipRGCs)', group: 'body', pos: [-0.85, 0.30, 2.15],
+    name: 'Retina (ipRGCs)', group: 'body', pos: [-0.85, 0.30, 2.15], icon: 'eye',
     short: 'Light-sensitive neurons dedicated to the clock, not to vision.',
     function: 'Intrinsically photosensitive retinal ganglion cells contain melanopsin and respond to blue light. They are not for seeing — people who are cortically blind can still entrain their circadian rhythm through this pathway.',
     inputs: ['Photons'], outputs: ['Retinohypothalamic tract to SCN'],
@@ -241,7 +306,7 @@ export const NODES = {
 
   // ---- brain ------------------------------------------------------------
   scn: {
-    name: 'Suprachiasmatic nucleus', group: 'brain', pos: [0.0, -0.45, 0.62],
+    name: 'Suprachiasmatic nucleus', group: 'brain', pos: [0.0, -0.45, 0.62], icon: 'clock',
     short: 'The master circadian clock — roughly 20,000 neurons.',
     function: 'The SCN keeps a self-sustaining ~24.2 hour rhythm even in total darkness. Morning light nudges it earlier each day; without that nudge your clock drifts later, which is the mechanism behind most "night owl" sleep problems.',
     inputs: ['Retinohypothalamic tract'], outputs: ['Timing signals to pineal, hypothalamus'],
@@ -249,7 +314,7 @@ export const NODES = {
     related: ['retina', 'pineal', 'hypothalamus'],
   },
   pineal: {
-    name: 'Pineal gland', group: 'brain', pos: [0.0, -0.05, -0.78],
+    name: 'Pineal gland', group: 'brain', pos: [0.0, -0.05, -0.78], icon: 'cone',
     short: 'Melatonin factory — Descartes\' "seat of the soul".',
     function: 'The pineal converts serotonin into melatonin, but only when the SCN gives it permission — i.e. in darkness. Light at night directly suppresses this conversion, which is the entire mechanism by which screens delay sleep.',
     inputs: ['SCN timing signal (via sympathetic relay)'], outputs: ['Melatonin into blood and CSF'],
@@ -257,7 +322,7 @@ export const NODES = {
     related: ['scn', 'raphe'],
   },
   hypothalamus: {
-    name: 'Hypothalamus', group: 'brain', pos: [0.0, -0.62, 0.28],
+    name: 'Hypothalamus', group: 'brain', pos: [0.0, -0.62, 0.28], icon: 'dial',
     short: 'The body\'s homeostatic control room, roughly almond-sized.',
     function: 'It regulates temperature, hunger, thirst, sleep and the stress axis, and it is the bridge where electrical activity becomes hormonal command — it speaks to the pituitary in chemicals rather than spikes.',
     inputs: ['Amygdala', 'SCN', 'Blood chemistry'], outputs: ['CRH', 'Autonomic outflow'],
@@ -265,7 +330,7 @@ export const NODES = {
     related: ['pituitary', 'amygdala', 'scn'],
   },
   pituitary: {
-    name: 'Pituitary gland', group: 'brain', pos: [0.0, -1.02, 0.34],
+    name: 'Pituitary gland', group: 'brain', pos: [0.0, -1.02, 0.34], icon: 'gland',
     short: 'The "master gland", hanging below the hypothalamus.',
     function: 'It translates hypothalamic releasing hormones into system-wide endocrine commands. In the stress axis it converts CRH into ACTH, which travels through the bloodstream to the adrenal glands.',
     inputs: ['CRH and other releasing hormones'], outputs: ['ACTH', 'TSH', 'Growth hormone'],
@@ -273,7 +338,7 @@ export const NODES = {
     related: ['hypothalamus', 'adrenals'],
   },
   raphe: {
-    name: 'Raphe nuclei', group: 'brain', pos: [0.0, -1.0, -0.5],
+    name: 'Raphe nuclei', group: 'brain', pos: [0.0, -1.0, -0.5], icon: 'branch',
     short: 'The brain\'s serotonin source, in the brainstem midline.',
     function: 'A small cluster of neurons that projects almost everywhere in the brain. Because their axons are so diffuse, serotonin acts less like a message and more like a global setting — adjusting mood, patience, satiety and sleep architecture at once.',
     inputs: ['Tryptophan from blood', 'Cortical feedback'], outputs: ['Serotonin to cortex, limbic system, pineal'],
@@ -281,7 +346,7 @@ export const NODES = {
     related: ['prefrontalCortex', 'amygdala', 'pineal'],
   },
   vta: {
-    name: 'Ventral tegmental area', group: 'brain', pos: [0.0, -0.78, -0.22],
+    name: 'Ventral tegmental area', group: 'brain', pos: [0.0, -0.78, -0.22], icon: 'spark',
     short: 'Origin of the mesolimbic dopamine system.',
     function: 'VTA neurons fire in bursts when reality is better than expected, and go silent when it is worse. This "reward prediction error" is the literal teaching signal your brain uses to decide which behaviours to repeat.',
     inputs: ['Reward cues', 'Prefrontal feedback'], outputs: ['Dopamine to accumbens, PFC, amygdala'],
@@ -289,7 +354,7 @@ export const NODES = {
     related: ['nucleusAccumbens', 'prefrontalCortex'],
   },
   nucleusAccumbens: {
-    name: 'Nucleus accumbens', group: 'brain', pos: [0.52, -0.42, 0.72],
+    name: 'Nucleus accumbens', group: 'brain', pos: [0.52, -0.42, 0.72], icon: 'target',
     short: 'The motivation hub where wanting is generated.',
     function: 'Dopamine here does not create pleasure — it creates *pursuit*. Animals with dopamine depleted in the accumbens still enjoy food placed in their mouths, but will not cross a room to get it. Wanting and liking are separable systems.',
     inputs: ['VTA dopamine', 'Amygdala', 'Hippocampus'], outputs: ['Motor drive via basal ganglia'],
@@ -297,7 +362,7 @@ export const NODES = {
     related: ['vta', 'prefrontalCortex'],
   },
   amygdala: {
-    name: 'Amygdala', group: 'brain', pos: [0.92, -0.55, 0.22],
+    name: 'Amygdala', group: 'brain', pos: [0.92, -0.55, 0.22], icon: 'alert',
     short: 'Threat detector and emotional salience tagger.',
     function: 'It receives a fast, crude signal from the thalamus before the cortex has finished identifying what it is seeing. That is why you flinch at a stick on the path before you consciously know it is not a snake — the fast route trades accuracy for speed.',
     inputs: ['Thalamus (fast route)', 'Sensory cortex (slow route)'],
@@ -306,7 +371,7 @@ export const NODES = {
     related: ['hypothalamus', 'prefrontalCortex', 'hippocampus'],
   },
   hippocampus: {
-    name: 'Hippocampus', group: 'brain', pos: [0.95, -0.42, -0.38],
+    name: 'Hippocampus', group: 'brain', pos: [0.95, -0.42, -0.38], icon: 'spiral',
     short: 'Memory formation and one of the few sites of adult neurogenesis.',
     function: 'It binds scattered cortical fragments into a single retrievable episode, then replays them during sleep to hand them off to the neocortex. It is also unusually vulnerable: sustained cortisol measurably shrinks it.',
     inputs: ['Entorhinal cortex', 'Amygdala'], outputs: ['Neocortex consolidation', 'HPA negative feedback'],
@@ -314,7 +379,7 @@ export const NODES = {
     related: ['prefrontalCortex', 'amygdala'],
   },
   prefrontalCortex: {
-    name: 'Prefrontal cortex', group: 'brain', pos: [0.0, 0.42, 1.42],
+    name: 'Prefrontal cortex', group: 'brain', pos: [0.0, 0.42, 1.42], icon: 'compass',
     short: 'Executive control — planning, restraint, self-direction.',
     function: 'It sends inhibitory projections down onto the amygdala, effectively acting as the brake on emotional reactivity. This brake is metabolically expensive and is the first thing to fail under sleep deprivation, stress or intoxication.',
     inputs: ['Association cortex', 'Dopamine from VTA', 'Serotonin from raphe'],
@@ -323,7 +388,7 @@ export const NODES = {
     related: ['amygdala', 'motorCortex', 'vta'],
   },
   motorCortex: {
-    name: 'Motor cortex', group: 'brain', pos: [0.0, 1.12, 0.18],
+    name: 'Motor cortex', group: 'brain', pos: [0.0, 0.80, 0.16], icon: 'hand',
     short: 'Final cortical output stage for voluntary movement.',
     function: 'Organised as a body map — the homunculus — with wildly disproportionate space given to hands and lips, because cortical real estate is allocated by dexterity required, not by body size.',
     inputs: ['Prefrontal planning', 'Cerebellar timing'], outputs: ['Corticospinal tract to muscle'],
@@ -331,7 +396,7 @@ export const NODES = {
     related: ['prefrontalCortex', 'muscles'],
   },
   visualCortex: {
-    name: 'Visual cortex', group: 'brain', pos: [0.0, 0.05, -1.55],
+    name: 'Visual cortex', group: 'brain', pos: [0.0, 0.02, -1.62], icon: 'eye',
     short: 'Primary visual processing, at the very back of the head.',
     function: 'Counterintuitively, the region that processes sight sits as far as physically possible from the eyes. Information arrives inverted and fragmented and is rebuilt into edges, motion and depth across a hierarchy of layers.',
     inputs: ['Optic radiation from thalamus'], outputs: ['Association cortex'],
@@ -339,7 +404,7 @@ export const NODES = {
     related: ['retina', 'prefrontalCortex'],
   },
   locusCoeruleus: {
-    name: 'Locus coeruleus', group: 'brain', pos: [0.0, -0.92, -0.66],
+    name: 'Locus coeruleus', group: 'brain', pos: [0.0, -0.92, -0.66], icon: 'burst',
     short: 'The brain\'s noradrenaline source — literally "the blue spot".',
     function: 'Roughly 50,000 neurons that set global arousal and vigilance. Firing too low and you are drowsy and inattentive; firing too high and you are anxious and distractible. Optimal cognition sits on a narrow ridge between them.',
     inputs: ['Brainstem arousal signals', 'Adenosine tone'], outputs: ['Norepinephrine to entire cortex'],
@@ -347,7 +412,7 @@ export const NODES = {
     related: ['prefrontalCortex', 'amygdala'],
   },
   adenosine_r: {
-    name: 'Adenosine receptors', group: 'brain', pos: [-0.95, 0.55, -0.55],
+    name: 'Adenosine receptors', group: 'brain', pos: [-0.95, 0.55, -0.55], icon: 'receptor',
     short: 'Cortical A1/A2A receptors that register accumulated sleep pressure.',
     function: 'Adenosine is a by-product of the brain burning energy, so it rises steadily across every waking hour. When enough of it binds, activity is damped and you feel sleepy. Sleep is what clears it — caffeine only hides it.',
     inputs: ['Adenosine build-up'], outputs: ['Neural inhibition, sleep pressure'],
@@ -356,7 +421,12 @@ export const NODES = {
   },
 }
 
-const S = (from, to, molecule, title, body, effects) => ({ from, to, molecule, title, body, effects })
+// `mechanismId` is optional and points into mechanisms.js. Where a journey step
+// and a perturbation describe the same molecular event they name the same
+// mechanism — so there is one caffeine animation in the app, authored once, and
+// the reuse is checkable rather than coincidental.
+const S = (from, to, molecule, title, body, effects, mechanismId) =>
+  ({ from, to, molecule, title, body, effects, mechanismId })
 
 export const JOURNEYS = [
   {
@@ -415,7 +485,7 @@ export const JOURNEYS = [
       S('raphe', 'amygdala', 'serotonin',
         'Threat sensitivity drops',
         'The same signal dampens amygdala reactivity, so identical events register as less threatening. This is the axis SSRIs act on — though they take weeks, because the real change is receptor adaptation, not the serotonin itself.',
-        { mood: 12, stress: -18 }),
+        { mood: 12, stress: -18 }, 'sert_signalling_low'),
     ],
     outcome: 'Mood is not purely psychological. A molecule you ate this morning is being converted, right now, into the chemistry that decides how patient you are this afternoon.',
   },
@@ -497,7 +567,7 @@ export const JOURNEYS = [
       S('bloodstream', 'adenosine_r', 'caffeine',
         'The impostor molecule',
         'Caffeine is close enough in shape to adenosine to occupy its receptors without activating them. The sleep-pressure signal is still being produced — it simply cannot be heard.',
-        { alertness: 26, sleepPressure: -4, focus: 16 }),
+        { alertness: 26, sleepPressure: -4, focus: 16 }, 'adenosine_block'),
       S('adenosine_r', 'locusCoeruleus', 'norepi',
         'Arousal released from inhibition',
         'With adenosine\'s damping removed, the locus coeruleus fires more freely and floods the cortex with norepinephrine. Alertness rises — but note that nothing was added, only a brake removed.',
@@ -509,7 +579,7 @@ export const JOURNEYS = [
       S('adenosine_r', 'bloodstream', 'adenosine',
         'The debt arrives',
         'Adenosine kept accumulating the whole time. As caffeine clears, it binds all at once — the crash. Meanwhile the brain has grown extra receptors to compensate, so tomorrow the same dose does less. That is tolerance.',
-        { alertness: -34, sleepPressure: 30, mood: -10, focus: -16 }),
+        { alertness: -34, sleepPressure: 30, mood: -10, focus: -16 }, 'adenosine_accumulate'),
     ],
     outcome: 'Caffeine does not create energy. It postpones the perception of tiredness, and the brain adapts by demanding more to reach the same baseline.',
   },

@@ -31,13 +31,15 @@ const TRANSPORTER_X = [-1.95, 1.95]
 const PRE_Y = 0.45
 const POST_Y = -0.35
 
+// Positions are local to the synapse group, so the projector is told to read
+// them in that space rather than the brain's.
 export const SYNAPSE_LABELS = [
-  { id: 'syn-terminal', text: 'Axon terminal', position: [0, 2.5, 0] },
-  { id: 'syn-channel', text: 'Voltage-gated Ca²⁺ channel', position: [-1.45, PRE_Y + 0.3, 0.5], active: true },
-  { id: 'syn-vesicle', text: 'Vesicles', position: [0.75, 1.5, 0.5] },
-  { id: 'syn-cleft', text: 'Synaptic cleft', position: [0, 0.05, 0.85] },
-  { id: 'syn-receptor', text: 'Receptors', position: [0.35, POST_Y - 0.42, 0.6] },
-  { id: 'syn-transporter', text: 'Reuptake transporter', position: [1.95, PRE_Y + 0.28, 0.5] },
+  { id: 'syn-terminal', text: 'Axon terminal', position: [0, 2.5, 0], space: 'synapse' },
+  { id: 'syn-channel', text: 'Voltage-gated Ca²⁺ channel', position: [-1.45, PRE_Y + 0.3, 0.5], active: true, space: 'synapse' },
+  { id: 'syn-vesicle', text: 'Vesicles', position: [0.75, 1.5, 0.5], space: 'synapse' },
+  { id: 'syn-cleft', text: 'Synaptic cleft', position: [0, 0.05, 0.85], space: 'synapse' },
+  { id: 'syn-receptor', text: 'Receptors', position: [0.35, POST_Y - 0.42, 0.6], space: 'synapse' },
+  { id: 'syn-transporter', text: 'Reuptake transporter', position: [1.95, PRE_Y + 0.28, 0.5], space: 'synapse' },
 ]
 
 function Membrane({ y, height = 0.16 }) {
@@ -251,11 +253,16 @@ function Transmitter({ phaseRef, color }) {
   )
 }
 
-function Receptors({ phaseRef, color, blocked }) {
+// `blocked` means occupied and dark — caffeine, a reuptake blocker.
+// `potentiated` means occupied and brighter than it should be — a benzodiazepine
+// does not fire the receptor, it makes the receptor's own response bigger. The
+// two look opposite on screen because they are opposite.
+function Receptors({ phaseRef, color, blocked, potentiated }) {
   const refs = useRef([])
 
   useFrame(() => {
-    const lit = blocked ? 0 : bell(win(phaseRef.current, PHASES.bound))
+    const bound = bell(win(phaseRef.current, PHASES.bound))
+    const lit = blocked ? 0 : bound * (potentiated ? 1.7 : 1)
     refs.current.forEach((m) => {
       if (!m) return
       m.material.emissiveIntensity = 0.25 + lit * 2.2
@@ -298,12 +305,101 @@ function Blockers({ color }) {
   )
 }
 
-function Transporters({ x }) {
+function Transporters({ x, blocked, color }) {
   return (
-    <mesh position={[x, PRE_Y, 0]}>
-      <boxGeometry args={[0.3, 0.4, 0.5]} />
-      <meshStandardMaterial color="#9fb0e0" roughness={0.45} emissive="#41508a" emissiveIntensity={0.5} />
-    </mesh>
+    <group>
+      <mesh position={[x, PRE_Y, 0]}>
+        <boxGeometry args={[0.3, 0.4, 0.5]} />
+        <meshStandardMaterial color="#9fb0e0" roughness={0.45} emissive="#41508a" emissiveIntensity={0.5} />
+      </mesh>
+      {/* A plug in the transporter mouth. Same idea as a blocked receptor, at
+          the other end of the cycle: nothing added, clearance stopped. */}
+      {blocked && (
+        <mesh position={[x, PRE_Y + 0.26, 0]}>
+          <icosahedronGeometry args={[0.13, 0]} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.7} roughness={0.3} />
+        </mesh>
+      )}
+    </group>
+  )
+}
+
+// The one genuinely new piece of molecular machinery in the feature.
+//
+// Every other animation here runs presynaptic → postsynaptic. This one runs the
+// other way: the receiving cell builds a messenger on demand and sends it back
+// across the cleft to CB1 receptors on the *sending* terminal, turning the sender
+// down. Drawing it backwards is the whole point — the direction is the lesson.
+const CB1_X = [-0.7, 0.7]
+
+// Scatter derived from the index rather than drawn randomly, so the layout is
+// identical on every mount and the component stays pure.
+const jitter = (i, salt) => ((Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1 + 1) % 1
+
+function Retrograde({ phaseRef, color }) {
+  const mesh = useRef()
+  const cb1 = useRef([])
+  const dummy = useMemo(() => new THREE.Object3D(), [])
+  const seeds = useMemo(
+    () => Array.from({ length: 16 }, (_, i) => ({
+      from: CB1_X[i % 2] + (jitter(i, 1) - 0.5) * 0.5,
+      to: CB1_X[i % 2],
+      z: (jitter(i, 2) - 0.5) * 0.4,
+      delay: jitter(i, 3) * 0.3,
+    })),
+    [],
+  )
+
+  useFrame(() => {
+    // Deliberately keyed to the *late* phases: the messenger only exists because
+    // the receiving cell was activated, so it cannot precede binding.
+    const t = phaseRef.current
+    const bound = win(t, PHASES.bound)
+    if (mesh.current) {
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i]
+        const travel = win(t - s.delay, PHASES.reuptake)
+        if (bound <= 0.1 || travel <= 0) {
+          dummy.scale.setScalar(0)
+        } else {
+          dummy.position.set(
+            THREE.MathUtils.lerp(s.from, s.to, travel),
+            THREE.MathUtils.lerp(POST_Y - 0.05, PRE_Y - 0.1, travel),
+            s.z * (1 - travel * 0.5),
+          )
+          dummy.scale.setScalar(0.075 * (1 - travel * 0.25))
+        }
+        dummy.updateMatrix()
+        mesh.current.setMatrixAt(i, dummy.matrix)
+      }
+      mesh.current.instanceMatrix.needsUpdate = true
+    }
+    // The receptors it lands on sit on the sending side, and light up last.
+    const arrival = win(t, PHASES.reuptake)
+    cb1.current.forEach((m) => {
+      if (!m) return
+      m.material.emissiveIntensity = 0.3 + arrival * 2.4
+    })
+  })
+
+  return (
+    <group>
+      {CB1_X.map((x, i) => (
+        <mesh
+          key={x}
+          ref={(el) => { cb1.current[i] = el }}
+          position={[x, PRE_Y - 0.17, 0]}
+          rotation={[Math.PI, 0, 0]}
+        >
+          <cylinderGeometry args={[0.12, 0.19, 0.34, 12]} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.3} roughness={0.4} />
+        </mesh>
+      ))}
+      <instancedMesh ref={mesh} args={[undefined, undefined, 16]}>
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </instancedMesh>
+    </group>
   )
 }
 
@@ -331,11 +427,16 @@ function Spike({ phaseRef }) {
   )
 }
 
-export default function Synapse({ step }) {
+export default function Synapse({ step, locus = 'receptor' }) {
   const phaseRef = useRef(0)
   const molecule = MOLECULES[step.molecule] ?? MOLECULES.electrical
   const color = molecule.color
-  const blocked = step.molecule === 'caffeine'
+  // All three come from the resolver now, so an intervention reskinning a step
+  // changes the animation without this file knowing what an intervention is.
+  const blocked = !!step.blocked
+  const potentiated = !!step.potentiated
+  const atTransporter = locus === 'transporter'
+  const retrograde = locus === 'retrograde'
 
   useFrame((_, dt) => {
     const { playing, speed, setSynapsePhase } = useStore.getState()
@@ -380,13 +481,21 @@ export default function Synapse({ step }) {
       </mesh>
 
       {CHANNEL_X.map((x) => <Channel key={x} x={x} phaseRef={phaseRef} />)}
-      {TRANSPORTER_X.map((x) => <Transporters key={x} x={x} />)}
+      {TRANSPORTER_X.map((x) => (
+        <Transporters key={x} x={x} blocked={blocked && atTransporter} color={color} />
+      ))}
 
       <CalciumFlux phaseRef={phaseRef} />
       <Vesicles phaseRef={phaseRef} color={color} />
       <Transmitter phaseRef={phaseRef} color={color} />
-      <Receptors phaseRef={phaseRef} color={color} blocked={blocked} />
-      {blocked && <Blockers color={color} />}
+      <Receptors
+        phaseRef={phaseRef}
+        color={color}
+        blocked={blocked && !atTransporter}
+        potentiated={potentiated}
+      />
+      {(blocked || potentiated) && !atTransporter && <Blockers color={color} />}
+      {retrograde && <Retrograde phaseRef={phaseRef} color={color} />}
     </group>
   )
 }

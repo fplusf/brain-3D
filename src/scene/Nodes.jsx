@@ -4,20 +4,27 @@ import { useFrame } from '@react-three/fiber'
 import { NODES } from '../data/atlas'
 import { useStore } from '../store'
 import { getGlowTexture } from './geometry'
+import { getGlyphTexture } from './glyphs'
+import { GLYPH_TINT } from './glyphPaths'
 
 const RADIUS = { brain: 0.085, body: 0.1, external: 0.12 }
 
+// Labels are anchored to the marker's centre and pushed below it in screen space
+// by the projector, so the gap stays constant at any zoom and the label is always
+// directly beneath the thing it names.
 export function labelItems(step, selectedNode, hoveredNode) {
   const items = []
   for (const [id, node] of Object.entries(NODES)) {
     const active = id === step?.from || id === step?.to
     if (!active && id !== selectedNode && id !== hoveredNode) continue
-    const r = RADIUS[node.group]
     items.push({
       id,
       text: node.name,
+      icon: node.icon,
+      glyphTint: GLYPH_TINT[node.icon],
       active,
-      position: [node.pos[0], node.pos[1] + r + 0.22, node.pos[2]],
+      position: node.pos,
+      below: RADIUS[node.group] * 1.9,
     })
   }
   return items
@@ -26,11 +33,14 @@ export function labelItems(step, selectedNode, hoveredNode) {
 function Node({ id, node, state, tint }) {
   const core = useRef()
   const glow = useRef()
+  const glyph = useRef()
   const selectNode = useStore((s) => s.selectNode)
   const hoverNode = useStore((s) => s.hoverNode)
+  const recenter = useStore((s) => s.recenter)
 
   const active = state === 'source' || state === 'target'
   const base = RADIUS[node.group]
+  const texture = getGlyphTexture(node.icon)
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
@@ -40,10 +50,19 @@ function Node({ id, node, state, tint }) {
     if (glow.current) {
       glow.current.scale.setScalar(base * (active ? 13 + 2.4 * Math.sin(t * 4.5) : 7))
     }
+    // A sprite, so the icon stays legible from any angle — one that turns edge-on
+    // is no more describable than a dot. Kept small: it marks a point, it is not
+    // a button.
+    const marker = base * (active ? 3.3 + 0.22 * Math.sin(t * 4.5) : state === 'idle' ? 2.1 : 2.8)
+    if (glyph.current) glyph.current.scale.setScalar(marker)
   })
 
+  // The glow says "this step is happening now" — that is what the journey tint is
+  // for. The mark itself says what the thing is, so it keeps its own colour
+  // whatever the journey; otherwise the sun goes red mid-stress-journey.
   const color = active ? tint : node.group === 'brain' ? '#8fb4ff' : '#7fe3d0'
-  const opacity = state === 'idle' ? 0.35 : 1
+  const glyphColor = GLYPH_TINT[node.icon] ?? color
+  const dim = state === 'idle' ? 0.42 : 1
 
   return (
     <group position={node.pos}>
@@ -58,11 +77,30 @@ function Node({ id, node, state, tint }) {
         />
       </sprite>
 
+      {texture && (
+        <sprite ref={glyph}>
+          <spriteMaterial
+            map={texture}
+            color={glyphColor}
+            transparent
+            opacity={dim}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </sprite>
+      )}
+
+      {/* Kept as the hit target: a sphere is far easier to click than a sprite. */}
       <mesh
         ref={core}
         onClick={(e) => {
           e.stopPropagation()
           selectNode(id)
+          // Clicking a marker settles the view back onto the model rather than
+          // flying at the node: the pan and wheel zoom are dropped, and the rig
+          // frames the whole brain again. The click is "tell me what this is",
+          // not "take me there".
+          recenter()
         }}
         onPointerOver={(e) => {
           e.stopPropagation()
@@ -74,15 +112,8 @@ function Node({ id, node, state, tint }) {
           document.body.style.cursor = 'auto'
         }}
       >
-        <sphereGeometry args={[base, 24, 24]} />
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={active ? 2.6 : 0.7}
-          transparent
-          opacity={opacity}
-          roughness={0.3}
-        />
+        <sphereGeometry args={[base * 1.5, 16, 16]} />
+        <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
       </mesh>
     </group>
   )

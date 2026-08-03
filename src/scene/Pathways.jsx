@@ -3,39 +3,69 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { MOLECULES, NODES } from '../data/atlas'
 import { makeArc, getGlowTexture } from './geometry'
+import { getMoleculeGlyphTexture } from './glyphs'
+import { setLivePosition } from './labelBus'
 import { useStore } from '../store'
+
+// The id the travelling-signal chip registers under, shared with App so the two
+// halves of the label system agree without either importing the other.
+export const STREAM_LABEL_ID = '__stream_head__'
 
 const TUBULAR = 64
 const RADIAL = 8
-const PARTICLES = 26
+// Many small dots rather than a few large ones: the point they make is "a stream
+// of something is flowing", and beads big enough to read individually look like a
+// row of balls on a wire instead.
+const PARTICLES = 90
 
 function useArc(step) {
   return useMemo(() => makeArc(NODES[step.from].pos, NODES[step.to].pos), [step.from, step.to])
 }
 
+// Confidence is visible in the geometry, not only in the text. A step whose
+// driving claim is a hypothesis is drawn thinner and dimmer; a contested one is
+// broken into dashes. A user should be able to see that the depression-serotonin
+// step is shakier than the caffeine-adenosine step without reading a word.
+const CONFIDENCE_STYLE = {
+  established: { radius: 0.016, opacity: 1, dash: 0 },
+  hypothesis: { radius: 0.012, opacity: 0.62, dash: 0 },
+  contested: { radius: 0.011, opacity: 0.5, dash: 3 },
+}
+
 // Progress is read imperatively inside useFrame so a playing animation never
 // re-renders the React tree at 60fps.
-function Trace({ step, index }) {
+function Trace({ step, index, confidence = 'established', tint }) {
   const curve = useArc(step)
+  const style = CONFIDENCE_STYLE[confidence] ?? CONFIDENCE_STYLE.established
   const geometry = useMemo(
-    () => new THREE.TubeGeometry(curve, TUBULAR, 0.016, RADIAL, false),
-    [curve],
+    () => new THREE.TubeGeometry(curve, TUBULAR, style.radius, RADIAL, false),
+    [curve, style.radius],
   )
   const brightGeometry = useMemo(() => geometry.clone(), [geometry])
   const material = useRef()
-  const color = MOLECULES[step.molecule]?.color ?? '#8fb4ff'
+  // A perturbed step carries the perturbation's colour, so the diff is legible
+  // on the brain itself and not only in the panel.
+  const color = tint ?? MOLECULES[step.molecule]?.color ?? '#8fb4ff'
 
   useFrame(() => {
     const { stepIndex, progress } = useStore.getState()
     const drawn = index < stepIndex ? 1 : index === stepIndex ? progress : 0
     brightGeometry.setDrawRange(0, Math.floor(drawn * TUBULAR) * RADIAL * 6)
-    if (material.current) material.current.opacity = index === stepIndex ? 0.95 : 0.45
+    if (material.current) {
+      const live = index === stepIndex ? 0.95 : 0.45
+      material.current.opacity = live * style.opacity
+    }
   })
 
   return (
     <group>
       <mesh geometry={geometry}>
-        <meshBasicMaterial color="#46578f" transparent opacity={0.26} depthWrite={false} />
+        <meshBasicMaterial
+          color="#46578f"
+          transparent
+          opacity={0.26 * style.opacity}
+          depthWrite={false}
+        />
       </mesh>
       <mesh geometry={brightGeometry}>
         <meshBasicMaterial
@@ -48,16 +78,43 @@ function Trace({ step, index }) {
           depthWrite={false}
         />
       </mesh>
+      {style.dash > 0 && <Dashes curve={curve} color={color} />}
     </group>
   )
 }
 
-function Stream({ step }) {
+// Beads along the arc, so a contested pathway literally reads as broken.
+function Dashes({ curve, color }) {
+  const positions = useMemo(() => {
+    const n = 11
+    return Array.from({ length: n }, (_, i) => curve.getPointAt((i + 0.5) / n))
+  }, [curve])
+
+  return (
+    <group>
+      {positions.map((p, i) => (
+        <mesh key={i} position={p}>
+          <sphereGeometry args={[0.026, 8, 8]} />
+          <meshBasicMaterial color={color} transparent opacity={0.55} toneMapped={false} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+// The head of the signal carries a glyph for whatever is moving, and publishes
+// its position so a DOM chip naming the molecule can ride along with it. Without
+// that, a bright dot sliding along an arc tells you something is happening but
+// never what.
+function Stream({ step, moleculeId }) {
   const curve = useArc(step)
   const mesh = useRef()
   const head = useRef()
+  const glyph = useRef()
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const color = MOLECULES[step.molecule]?.color ?? '#8fb4ff'
+  const live = useMemo(() => new THREE.Vector3(), [])
+  const color = MOLECULES[moleculeId]?.color ?? '#8fb4ff'
+  const texture = getMoleculeGlyphTexture(moleculeId)
 
   useFrame(({ clock }) => {
     const progress = useStore.getState().progress
@@ -67,22 +124,40 @@ function Stream({ step }) {
         const t = (t0 + i / PARTICLES) % 1
         dummy.position.copy(curve.getPointAt(Math.min(0.999, t)))
         const fade = 1 - Math.abs(t - progress * 0.5) / Math.max(progress, 0.05)
-        dummy.scale.setScalar(t <= progress ? Math.max(0.15, Math.min(1, fade + 0.4)) : 0)
+        // Floor raised with the smaller dot: a 15% scale of a 0.017 sphere is
+        // sub-pixel, so the tail of the stream simply vanished.
+        dummy.scale.setScalar(t <= progress ? Math.max(0.45, Math.min(1, fade + 0.4)) : 0)
         dummy.updateMatrix()
         mesh.current.setMatrixAt(i, dummy.matrix)
       }
       mesh.current.instanceMatrix.needsUpdate = true
     }
+
+    live.copy(curve.getPointAt(Math.min(0.999, progress)))
+
+    // At either end of the arc the head sits exactly on top of a node marker,
+    // which already has its own glyph and its own chip — drawing the molecule
+    // there too stacks two icons and two labels in the same few pixels and reads
+    // as a rendering bug. So the head keeps its glow (it is still the signal
+    // departing or arriving) and drops its mark and its chip while it is there.
+    const atNode = progress < 0.06 || progress > 0.96
+    setLivePosition(STREAM_LABEL_ID, atNode ? null : live)
+
     if (head.current) {
-      head.current.position.copy(curve.getPointAt(Math.min(0.999, progress)))
+      head.current.position.copy(live)
       head.current.scale.setScalar(0.6 + 0.15 * Math.sin(clock.elapsedTime * 6))
+    }
+    const beat = 0.23 + 0.016 * Math.sin(clock.elapsedTime * 5)
+    if (glyph.current) {
+      glyph.current.position.copy(live)
+      glyph.current.scale.setScalar(atNode ? 0 : beat)
     }
   })
 
   return (
     <group>
       <instancedMesh ref={mesh} args={[undefined, undefined, PARTICLES]}>
-        <sphereGeometry args={[0.042, 12, 12]} />
+        <sphereGeometry args={[0.017, 10, 10]} />
         <meshBasicMaterial color={color} toneMapped={false} />
       </instancedMesh>
       <sprite ref={head}>
@@ -95,17 +170,42 @@ function Stream({ step }) {
           blending={THREE.AdditiveBlending}
         />
       </sprite>
+      {texture && (
+        <sprite ref={glyph}>
+          <spriteMaterial map={texture} color={color} transparent depthWrite={false} toneMapped={false} />
+        </sprite>
+      )}
     </group>
   )
 }
 
-export default function Pathways({ journey, stepIndex }) {
+export default function Pathways({ journey, stepIndex, resolved }) {
+  const confidence = resolved?.stepConfidence ?? []
+  // Which perturbation, if any, owns each step — used only for the tint.
+  const tints = useMemo(() => {
+    const map = {}
+    for (const note of resolved?.notes ?? []) {
+      if (typeof note.step === 'number' && !map[note.step]) map[note.step] = note.color
+    }
+    return map
+  }, [resolved?.notes])
+
   return (
     <group>
       {journey.steps.map((step, i) => (
-        <Trace key={`${journey.id}-${i}`} step={step} index={i} />
+        <Trace
+          key={`${journey.id}-${i}-${confidence[i] ?? 'e'}-${tints[i] ?? ''}`}
+          step={step}
+          index={i}
+          confidence={confidence[i]}
+          tint={tints[i]}
+        />
       ))}
-      <Stream key={`${journey.id}-stream-${stepIndex}`} step={journey.steps[stepIndex]} />
+      <Stream
+        key={`${journey.id}-stream-${stepIndex}`}
+        step={journey.steps[stepIndex]}
+        moleculeId={resolved?.step?.molecule ?? journey.steps[stepIndex].molecule}
+      />
     </group>
   )
 }
