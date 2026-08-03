@@ -419,3 +419,43 @@ body {
   background: rgba(255,255,255,0.04); border: 1px solid var(--border);
   font-size: 11.5px; color: var(--muted); white-space: pre-wrap; overflow-x: auto;
 }
+
+/* ---------- practical takeaways and sources ---------- */
+.deeper { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); }
+
+.practice { list-style: none; margin: 0; padding: 0; }
+.practice li {
+  position: relative; padding: 0 0 0 16px; margin-bottom: 12px;
+  font-size: 13px; line-height: 1.6; color: #c3cbe8;
+}
+.practice li::before {
+  content: ''; position: absolute; left: 0; top: 7px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--journey-tint);
+}
+.practice em {
+  display: block; margin-top: 4px;
+  font-size: 12px; line-height: 1.55; color: var(--muted); font-style: normal;
+}
+
+.source {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-bottom: 7px; padding: 11px 13px; border-radius: 11px;
+  text-decoration: none; color: var(--text);
+  background: rgba(255,255,255,0.035); border: 1px solid var(--border);
+  transition: background 160ms ease, border-color 160ms ease;
+}
+.source:hover {
+  background: color-mix(in srgb, var(--journey-tint) 10%, transparent);
+  border-color: color-mix(in srgb, var(--journey-tint) 34%, transparent);
+}
+.source__show {
+  font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.13em;
+  color: var(--journey-tint); font-weight: 700;
+}
+.source__title { font-size: 12.5px; font-weight: 500; line-height: 1.45; }
+.source__note {
+  margin: 10px 0 0 !important;
+  font-size: 11px !important; line-height: 1.55 !important;
+  color: var(--muted) !important; opacity: 0.75;
+}

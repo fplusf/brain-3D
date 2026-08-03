@@ -2,7 +2,44 @@ import {
   JOURNEYS, METERS, MOLECULES, MOLECULE_NOTES, NODES, SYNAPSE_PHASES,
 } from '../data/atlas'
 import { useStore, meterValues } from '../store'
+import { JOURNEY_SOURCES, ATTRIBUTION } from '../data/sources'
 import { NotesButton } from './NotesSheet'
+
+// Practical takeaways plus links out. Deliberately at the bottom of the panel:
+// the visualisation is the point, this is where to go once it has landed.
+function GoDeeper({ journeyId }) {
+  const source = JOURNEY_SOURCES[journeyId]
+  if (!source) return null
+
+  return (
+    <div className="deeper">
+      <h3 className="section-label">In practice</h3>
+      <ul className="practice">
+        {source.practice.map((p, i) => (
+          <li key={i}>
+            <span>{p.text}</span>
+            {p.note && <em>{p.note}</em>}
+          </li>
+        ))}
+      </ul>
+
+      <h3 className="section-label">Go deeper</h3>
+      {source.links.map((link) => (
+        <a
+          key={link.url}
+          className="source"
+          href={link.url}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          <span className="source__show">{ATTRIBUTION.label}{link.kind ? ` · ${link.kind}` : ''}</span>
+          <span className="source__title">{link.title} ↗</span>
+        </a>
+      ))}
+      <p className="source__note">{ATTRIBUTION.note}</p>
+    </div>
+  )
+}
 
 export function JourneyPicker() {
   const journeyId = useStore((s) => s.journeyId)
@@ -155,6 +192,8 @@ function StepDetail({ journey }) {
       <h3 className="section-label">Structures in this step</h3>
       <StructureBrief id={step.from} />
       <StructureBrief id={step.to} />
+
+      <GoDeeper journeyId={journey.id} />
     </div>
   )
 }

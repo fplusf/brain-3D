@@ -55,7 +55,7 @@ export const MOLECULE_NOTES = {
   caffeine: {
     role: 'Occupies adenosine receptors without activating them.',
     made: 'Ingested — peaks 30–60 minutes after the cup',
-    clears: 'Half-life around 5 hours',
+    clears: 'Half-life 5–6 hours; a quarter still present at ~12 hours',
     note: 'Nothing is added. A brake is removed, and the debt is still accumulating behind it.',
   },
   norepi: {
@@ -150,7 +150,7 @@ export const NODES = {
   sunlight: {
     name: 'Sunlight', group: 'external', pos: [-1.95, 2.45, 1.65],
     short: 'Broad-spectrum daylight, especially blue wavelengths (~480nm).',
-    function: 'Morning light is the single strongest signal your body uses to set its internal clock. Outdoor light is 10,000–100,000 lux; indoor lighting is only 100–500 lux — which is why your brain barely registers it as "day".',
+    function: 'Morning light is the single strongest signal your body uses to set its internal clock. A bright morning outdoors can exceed 100,000 lux; even deliberately bright indoor lighting only reaches a few thousand, and an ordinary room far less. Glass strips out much of what the clock is reading, so through a window barely counts.',
     inputs: ['The sun'], outputs: ['Retinal ipRGC activation'],
     disorders: ['Seasonal affective disorder', 'Delayed sleep phase syndrome'],
     related: ['retina', 'scn'],
@@ -166,7 +166,7 @@ export const NODES = {
   coffee: {
     name: 'Caffeine', group: 'external', pos: [2.35, 1.30, 1.50],
     short: 'The world\'s most widely used psychoactive drug.',
-    function: 'Caffeine is shaped almost exactly like adenosine — the molecule that accumulates all day and makes you sleepy. It slots into adenosine receptors without activating them, so the "you are tired" signal is silenced. Half-life is roughly 5 hours.',
+    function: 'Caffeine is shaped almost exactly like adenosine — the molecule that accumulates all day and makes you sleepy. It slots into adenosine receptors without activating them, so the "you are tired" signal is silenced. Half-life is 5–6 hours, with a quarter still circulating around 12 hours later.',
     inputs: ['Coffee, tea, energy drinks'], outputs: ['Adenosine receptor blockade'],
     disorders: ['Caffeine-induced insomnia', 'Dependence and withdrawal headache'],
     related: ['adenosine_r', 'locusCoeruleus'],
