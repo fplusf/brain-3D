@@ -19,6 +19,132 @@ export const MOLECULES = {
   electrical:  { name: 'Action potential', color: '#67e8f9' },
 }
 
+// Shown alongside the molecular view. Kept to what changes how you'd act or
+// think, rather than everything that could be said.
+export const MOLECULE_NOTES = {
+  serotonin: {
+    role: 'Sets patience and tolerance across the whole brain at once.',
+    made: 'Raphe nuclei, from dietary tryptophan',
+    clears: 'Recaptured by SERT transporters — the target of SSRIs',
+    note: 'Its projections are so diffuse that it acts as a global setting rather than a message.',
+  },
+  dopamine: {
+    role: 'Signals that reality beat expectation. Drives pursuit, not pleasure.',
+    made: 'Ventral tegmental area and substantia nigra',
+    clears: 'Recaptured by DAT transporters — blocked by stimulants',
+    note: 'Once a reward becomes reliable, the burst moves back onto the cue that predicts it.',
+  },
+  melatonin: {
+    role: 'Announces biological night. Does not sedate — it permits.',
+    made: 'Pineal gland, converted from serotonin in darkness',
+    clears: 'Metabolised by the liver over a few hours',
+    note: 'Light at night suppresses the conversion directly, which is the whole screens-and-sleep story.',
+  },
+  cortisol: {
+    role: 'Mobilises energy and pauses everything non-urgent.',
+    made: 'Adrenal cortex, on instruction from the pituitary',
+    clears: 'Slowly — which is why stress outlasts its cause',
+    note: 'Being fat-soluble, it crosses back into the brain and binds densely in the hippocampus.',
+  },
+  adenosine: {
+    role: 'Accumulates while you are awake and damps activity down.',
+    made: 'A by-product of the brain burning energy',
+    clears: 'Only during sleep',
+    note: 'It is a quantity, not a mood. Caffeine hides it; nothing but sleep removes it.',
+  },
+  caffeine: {
+    role: 'Occupies adenosine receptors without activating them.',
+    made: 'Ingested — peaks 30–60 minutes after the cup',
+    clears: 'Half-life around 5 hours',
+    note: 'Nothing is added. A brake is removed, and the debt is still accumulating behind it.',
+  },
+  norepi: {
+    role: 'Sets global arousal and vigilance for the entire cortex.',
+    made: 'Locus coeruleus — roughly 50,000 neurons',
+    clears: 'Reuptake and enzymatic breakdown',
+    note: 'Performance against arousal is an inverted U. Past the peak, more makes it worse.',
+  },
+  bdnf: {
+    role: 'A growth factor that supports the survival of new neurons.',
+    made: 'Brain tissue, upregulated by exercise-derived myokines',
+    clears: 'Consumed locally',
+    note: 'One of very few interventions that measurably increases human hippocampal volume.',
+  },
+  endorphin: {
+    role: 'Blunts pain and lifts mood during sustained effort.',
+    made: 'Pituitary and hypothalamus',
+    clears: 'Broken down by peptidases',
+    note: 'The runner\'s high is largely endocannabinoid — those cross into the brain far more readily.',
+  },
+  tryptophan: {
+    role: 'The raw material serotonin is built from.',
+    made: 'Not made at all — essential, so it must be eaten',
+    clears: 'Consumed in synthesis',
+    note: 'It competes with other amino acids for the same transporter into the brain.',
+  },
+  glutamate: {
+    role: 'The brain\'s main excitatory signal.',
+    made: 'Presynaptic terminals throughout the cortex',
+    clears: 'Rapidly recaptured by glial transporters',
+    note: 'Too much is genuinely toxic, which is why clearance is so aggressive.',
+  },
+  electrical: {
+    role: 'A voltage spike travelling down a fibre to a specific target.',
+    made: 'Ion movement across the neuron membrane',
+    clears: 'Over in milliseconds',
+    note: 'Point-to-point and fast — the opposite of a hormone, which broadcasts to everything.',
+  },
+  light: {
+    role: 'The input that sets your body clock.',
+    made: 'The sun. Outdoor light is 10,000–100,000 lux; indoors is 100–500.',
+    clears: 'n/a',
+    note: 'Your clock reads indoor lighting as roughly "still night", which is why it must be outdoors.',
+  },
+  crh: { role: 'Starts the stress cascade.', made: 'Hypothalamus', clears: 'Minutes', note: 'This is where an electrical event becomes an endocrine one.' },
+  acth: { role: 'Carries the stress order to the adrenal glands.', made: 'Pituitary', clears: 'Minutes', note: 'Travels through the bloodstream, so the signal is now whole-body.' },
+  adrenaline: { role: 'Instant fight-or-flight mobilisation.', made: 'Adrenal medulla', clears: 'Seconds to minutes', note: 'Faster than cortisol by design — two speeds for one threat.' },
+}
+
+// The sequence the molecular view animates. Each entry lines up with a phase
+// window in Synapse.jsx.
+export const SYNAPSE_PHASES = [
+  {
+    id: 'spike',
+    title: 'The signal arrives',
+    body: 'A voltage spike travels down the axon and reaches the terminal. Up to this point everything is electrical — fast, and going to exactly one place.',
+  },
+  {
+    id: 'channel',
+    title: 'Calcium channels open',
+    body: 'The voltage change physically pulls the gates of calcium channels apart. This is the conversion point: an electrical event becomes a mechanical one.',
+  },
+  {
+    id: 'calcium',
+    title: 'Calcium floods in',
+    body: 'Calcium is kept about 10,000× more concentrated outside the cell than inside, so the instant the gate opens it rushes in. That gradient is the stored energy the whole synapse runs on.',
+  },
+  {
+    id: 'fusion',
+    title: 'Vesicles fuse',
+    body: 'Calcium is the trigger the release machinery waits for. Vesicles already docked at the membrane fuse with it and empty their contents into the gap.',
+  },
+  {
+    id: 'cross',
+    title: 'Crossing the cleft',
+    body: 'The gap is about 20 nanometres. Molecules cross by simple diffusion — no transport, no guidance. Most of the specificity comes from which receptors are waiting.',
+  },
+  {
+    id: 'bound',
+    title: 'Receptors respond',
+    body: 'Binding changes the receptor\'s shape, which changes the receiving cell. The same molecule at a different receptor produces a different effect — the receptor decides, not the messenger.',
+  },
+  {
+    id: 'reuptake',
+    title: 'Cleared away',
+    body: 'Transporters pump the molecules back for reuse and the signal ends. Most psychiatric drugs act here — not by adding anything, but by slowing the clearing.',
+  },
+]
+
 export const NODES = {
   // ---- external sources -------------------------------------------------
   sunlight: {

@@ -1,12 +1,27 @@
 import { useRef } from 'react'
 import * as THREE from 'three'
-import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { NODES } from '../data/atlas'
 import { useStore } from '../store'
 import { getGlowTexture } from './geometry'
 
 const RADIUS = { brain: 0.085, body: 0.1, external: 0.12 }
+
+export function labelItems(step, selectedNode, hoveredNode) {
+  const items = []
+  for (const [id, node] of Object.entries(NODES)) {
+    const active = id === step?.from || id === step?.to
+    if (!active && id !== selectedNode && id !== hoveredNode) continue
+    const r = RADIUS[node.group]
+    items.push({
+      id,
+      text: node.name,
+      active,
+      position: [node.pos[0], node.pos[1] + r + 0.22, node.pos[2]],
+    })
+  }
+  return items
+}
 
 function Node({ id, node, state, tint }) {
   const core = useRef()
@@ -69,12 +84,6 @@ function Node({ id, node, state, tint }) {
           roughness={0.3}
         />
       </mesh>
-
-      {state !== 'idle' && (
-        <Html center distanceFactor={7} position={[0, base + 0.22, 0]} zIndexRange={[20, 0]}>
-          <div className={`node-label ${active ? 'is-active' : ''}`}>{node.name}</div>
-        </Html>
-      )}
     </group>
   )
 }

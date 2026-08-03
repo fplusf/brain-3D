@@ -2,30 +2,17 @@
 
 An interactive 3D brain that traces a signal from a real-world source — sunlight, a meal, a stressful email, a cup of coffee — all the way to the mood or state it produces.
 
-The idea: anatomy answers *where is it*. This answers *why do I feel like this*.
+Anatomy answers *where is it*. This answers *why do I feel like this*.
 
-## Modules
+Single page. The 3D view is the product; everything else exists to support it.
 
-| Module | What it is |
-| --- | --- |
-| **Learn** | Nine plain-language lessons in three courses. Each lesson opens with a lived experience, explains the mechanism, drops you into the 3D brain, and ends with a self-check. |
-| **Explore** | The 3D brain itself. Pick a pathway, watch the signal propagate, click any structure. |
-| **Companion** | Pick a podcast episode you're listening to and get the circuit it describes, plus matching lessons. |
-| **Notes** | Everything you write, grouped by what it was written against, with markdown export. Stored in localStorage — nothing is uploaded. |
+## Running it
 
-## Podcast companion — the rules
-
-`src/data/podcast.js` deliberately contains **no episode content**. No summaries, no paraphrases, no protocol lists. Each entry holds only:
-
-1. Publicly listed episode metadata (title, topics) and a link to the real episode.
-2. Our own visualisation of the underlying science, which is public knowledge rather than anyone's IP.
-3. A `watchFor` list — a viewing aid for *our own diagrams*, pointing at what to look at here while a topic comes up there.
-
-The app is labelled unofficial and unaffiliated on every companion surface. If you extend this file, keep that constraint: link out, never reproduce.
+```bash
+npm run dev
+```
 
 ## Journeys
-
-Each journey is a sequence of steps. A molecule physically travels along a pathway between two structures, one step at a time, with a scrubber and per-step explanation. Live meters show the resulting state accumulating as the signal propagates.
 
 | Journey | Question it answers |
 | --- | --- |
@@ -36,29 +23,42 @@ Each journey is a sequence of steps. A molecule physically travels along a pathw
 | Caffeine → Alertness | Why does coffee stop working? |
 | Movement → Memory | Why is exercise recommended for depression? |
 
-## Running it
+## Two scales, one world
 
-```bash
-npm run dev
-```
+**Brain scale** — structures as glowing nodes inside a translucent shell, with molecules travelling along arcing pathways between them.
 
-## How it's built
+**Molecular scale** (`Zoom to synapse`, or press `Z`) — the machinery behind any one of those arrows: a spike arriving down the axon, voltage-gated calcium channels physically opening, vesicles fusing with the membrane, transmitter crossing the cleft, receptors binding, transporters clearing up. The right panel tracks the live phase as it animates.
 
-- **React + Vite**, `@react-three/fiber` / `drei` over Three.js, `zustand` for state.
-- The brain is **generated procedurally** — no model asset. `src/scene/geometry.js` deforms an icosphere with layered sines for gyri, a Gaussian groove for the longitudinal fissure, a temporal-lobe flare and a flattened ventral surface, plus a ridged cerebellum and a swept brainstem tube.
-- Structures are glowing nodes at anatomical-ish coordinates inside a translucent shell, so pathways stay readable from any angle.
-- Playback state lives in the store but is read **imperatively inside `useFrame`**, so a playing animation never re-renders the React tree at 60fps.
+The two cross-fade by scaling in and out of the same scene, so switching reads as travelling between scales rather than swapping diagrams.
 
-## Content model
+## Learning happens in the panel, not in a separate module
 
-Everything lives in `src/data/atlas.js`:
+There is no lesson module. The right panel is the teaching surface and scrolls:
 
-- `NODES` — structures and sources, with position, function, inputs, outputs, disorders and related structures.
-- `MOLECULES` — name and colour, which drives the tint of the pathway and travelling particles.
-- `JOURNEYS` — ordered steps of `{ from, to, molecule, title, body, effects }`, where `effects` are deltas applied to the state meters.
+- the current step, with the route and the molecule carrying it
+- a molecule card — what it does, where it comes from, how it ends, and the one non-obvious thing about it
+- the structures involved, each opening into full detail (function, inputs, outputs, disorders, connected structures)
+- at molecular scale, the seven-phase release sequence with the live phase highlighted
 
-Adding a journey is purely a data change — no component work.
+## Camera
 
-## Scope
+The camera **follows the head of the signal** as it travels, tightening in while a step runs and easing back out when it finishes. Selecting a structure pulls in closer still.
 
-This is Layers 1–2 of the larger concept (explorer + circuits), fused with the hormone/neurotransmitter angle so that every circuit starts at an external cause and ends at a felt state. Later layers — drugs, disease progression, brain-state slider, scale zoom — reuse the same node/pathway/effects model.
+All of this happens in spherical coordinates around a moving target, so the orbit angle you chose is preserved — the rig only ever takes the target and the distance, never the direction you're looking from. `Camera: free` hands full control back.
+
+## Notes
+
+A bottom sheet over the single page. Notes file themselves against whatever you were looking at — the selected structure, or the current pathway — and clicking a note's context jumps back there. Stored in `localStorage`; export to markdown. Nothing is uploaded.
+
+Notes saved against something that no longer exists degrade to general rather than vanishing.
+
+## Implementation notes
+
+- **React + Vite**, `@react-three/fiber` over Three.js, `zustand` for state. No `drei` — `OrbitControls` comes from three's own examples, and labels are plain DOM.
+- The brain is **generated procedurally** in `src/scene/geometry.js` — no model asset. Layered sines make gyri, a Gaussian groove carves the longitudinal fissure, plus a temporal-lobe flare, a flattened ventral surface, a ridged cerebellum and a swept brainstem. Generated once per session and cached, since the geometry is expensive and never changes.
+- **Playback state is read imperatively inside `useFrame`.** A playing animation never re-renders the React tree at 60fps. The molecular view publishes its phase to the store only when the phase *index* changes — at most seven writes per cycle.
+- **Labels** are DOM elements outside the Canvas, positioned each frame by projecting world coordinates. `react-dom`'s `createPortal` does *not* escape r3f's reconciler, so anything rendered inside the Canvas is built in the THREE namespace — the two halves meet through a registry instead.
+
+## Known issue
+
+The bundle is ~321 kB gzipped, essentially all of it three.js core. Removing `drei` changed nothing measurable, so the remaining win would have to come from three itself.

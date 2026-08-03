@@ -1,31 +1,8 @@
-import { useState } from 'react'
-import { JOURNEYS, METERS, MOLECULES, NODES } from '../data/atlas'
+import {
+  JOURNEYS, METERS, MOLECULES, MOLECULE_NOTES, NODES, SYNAPSE_PHASES,
+} from '../data/atlas'
 import { useStore, meterValues } from '../store'
-import { useNotes } from '../notes'
-import { NoteComposer, NoteList } from './Notes'
-
-function NoteDrawer({ context, placeholder }) {
-  const [open, setOpen] = useState(false)
-  const notes = useNotes((s) => s.notes)
-  const mine = notes.filter(
-    (n) => n.context?.kind === context.kind && n.context?.id === context.id,
-  )
-
-  return (
-    <div className="note-drawer">
-      <button className="note-drawer__toggle" onClick={() => setOpen((o) => !o)}>
-        {open ? 'Hide notes' : 'Add a note'}
-        {mine.length > 0 && <span className="note-drawer__count">{mine.length}</span>}
-      </button>
-      {open && (
-        <>
-          <NoteComposer context={context} placeholder={placeholder} compact />
-          <NoteList notes={mine} empty="Nothing saved here yet." />
-        </>
-      )}
-    </div>
-  )
-}
+import { NotesButton } from './NotesSheet'
 
 export function JourneyPicker() {
   const journeyId = useStore((s) => s.journeyId)
@@ -71,10 +48,7 @@ function Meters({ journey }) {
         <div className="meter" key={m.id}>
           <span className="meter__label">{m.label}</span>
           <div className="meter__track">
-            <div
-              className="meter__fill"
-              style={{ width: `${values[m.id]}%`, background: m.color }}
-            />
+            <div className="meter__fill" style={{ width: `${values[m.id]}%`, background: m.color }} />
             <div className="meter__baseline" />
           </div>
         </div>
@@ -83,10 +57,79 @@ function Meters({ journey }) {
   )
 }
 
+function StructureBrief({ id }) {
+  const selectNode = useStore((s) => s.selectNode)
+  const node = NODES[id]
+  if (!node) return null
+  return (
+    <button className="brief" onClick={() => selectNode(id)}>
+      <span className="brief__name">{node.name}</span>
+      <span className="brief__short">{node.short}</span>
+    </button>
+  )
+}
+
+function MoleculeCard({ id }) {
+  const molecule = MOLECULES[id]
+  const notes = MOLECULE_NOTES[id]
+  if (!molecule || !notes) return null
+
+  return (
+    <div className="mol" style={{ '--tint': molecule.color }}>
+      <div className="mol__head">
+        <span className="mol__dot" />
+        <strong>{molecule.name}</strong>
+      </div>
+      <p className="mol__role">{notes.role}</p>
+      <dl className="facts">
+        <dt>Where it comes from</dt>
+        <dd>{notes.made}</dd>
+        <dt>How it ends</dt>
+        <dd>{notes.clears}</dd>
+      </dl>
+      <p className="mol__note">{notes.note}</p>
+    </div>
+  )
+}
+
+function SynapseGuide() {
+  const phase = useStore((s) => s.synapsePhase)
+  const journeyId = useStore((s) => s.journeyId)
+  const stepIndex = useStore((s) => s.stepIndex)
+  const journey = JOURNEYS.find((j) => j.id === journeyId)
+  const step = journey.steps[stepIndex]
+
+  return (
+    <div className="detail">
+      <span className="chip chip--muted">Molecular scale</span>
+      <h2>Inside a single synapse</h2>
+      <p className="detail__short">
+        This is the machinery behind every arrow in the pathway view — the point where an
+        electrical signal becomes a chemical one and back again.
+      </p>
+
+      <ol className="phases">
+        {SYNAPSE_PHASES.map((p, i) => (
+          <li key={p.id} className={`phase ${i === phase ? 'is-current' : ''}`}>
+            <span className="phase__n">{i + 1}</span>
+            <div>
+              <strong>{p.title}</strong>
+              <p>{p.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <MoleculeCard id={step.molecule} />
+    </div>
+  )
+}
+
 function StepDetail({ journey }) {
   const stepIndex = useStore((s) => s.stepIndex)
   const step = journey.steps[stepIndex]
   const molecule = MOLECULES[step.molecule]
+  const setScale = useStore((s) => s.setScale)
 
   return (
     <div className="detail">
@@ -98,10 +141,20 @@ function StepDetail({ journey }) {
       <span className="chip" style={{ '--tint': molecule.color }}>{molecule.name}</span>
       <h2>{step.title}</h2>
       <p>{step.body}</p>
-      <NoteDrawer
-        context={{ kind: 'journey', id: journey.id }}
-        placeholder={`Note on ${journey.title}…`}
-      />
+
+      <button className="zoom-cta" onClick={() => setScale('synapse')}>
+        <span className="zoom-cta__kind">Zoom in · Z</span>
+        <span className="zoom-cta__title">See this happen at the synapse</span>
+        <span className="zoom-cta__caption">
+          Calcium channels, vesicle fusion, receptors and reuptake — the machinery behind this arrow.
+        </span>
+      </button>
+
+      <MoleculeCard id={step.molecule} />
+
+      <h3 className="section-label">Structures in this step</h3>
+      <StructureBrief id={step.from} />
+      <StructureBrief id={step.to} />
     </div>
   )
 }
@@ -127,16 +180,12 @@ function NodeDetail({ id, onBack }) {
         <dd>{node.disorders.join(' · ')}</dd>
       </dl>
 
+      <h3 className="section-label">Connected structures</h3>
       <div className="related">
         {node.related.filter((r) => NODES[r]).map((r) => (
           <button key={r} onClick={() => selectNode(r)}>{NODES[r].name}</button>
         ))}
       </div>
-
-      <NoteDrawer
-        context={{ kind: 'structure', id }}
-        placeholder={`Note on the ${node.name.toLowerCase()}…`}
-      />
     </div>
   )
 }
@@ -144,10 +193,13 @@ function NodeDetail({ id, onBack }) {
 export function DetailPanel({ journey }) {
   const selectedNode = useStore((s) => s.selectedNode)
   const selectNode = useStore((s) => s.selectNode)
+  const scale = useStore((s) => s.scale)
 
   return (
     <aside className="panel panel--right">
-      {selectedNode ? (
+      {scale === 'synapse' ? (
+        <SynapseGuide />
+      ) : selectedNode ? (
         <NodeDetail id={selectedNode} onBack={() => selectNode(null)} />
       ) : (
         <StepDetail journey={journey} />
@@ -170,10 +222,14 @@ export function Timeline({ journey }) {
   const progress = useStore((s) => s.progress)
   const playing = useStore((s) => s.playing)
   const speed = useStore((s) => s.speed)
+  const scale = useStore((s) => s.scale)
+  const follow = useStore((s) => s.follow)
   const setStep = useStore((s) => s.setStep)
   const togglePlay = useStore((s) => s.togglePlay)
   const setSpeed = useStore((s) => s.setSpeed)
   const restart = useStore((s) => s.restart)
+  const toggleScale = useStore((s) => s.toggleScale)
+  const toggleFollow = useStore((s) => s.toggleFollow)
 
   return (
     <div className="timeline">
@@ -207,6 +263,16 @@ export function Timeline({ journey }) {
           {playing ? 'Pause' : 'Play'}
         </button>
         <button className="ctrl" onClick={restart}>Restart</button>
+
+        <button className={`ctrl ${scale === 'synapse' ? 'is-active' : ''}`} onClick={toggleScale}>
+          {scale === 'synapse' ? 'Back to brain' : 'Zoom to synapse'}
+        </button>
+        <button className={`ctrl ${follow ? 'is-active' : ''}`} onClick={toggleFollow}>
+          {follow ? 'Camera: following' : 'Camera: free'}
+        </button>
+
+        <NotesButton />
+
         <div className="speeds">
           {[0.5, 1, 2].map((s) => (
             <button

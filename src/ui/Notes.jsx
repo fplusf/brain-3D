@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNotes, describeContext, notesToMarkdown } from '../notes'
+import { useNotes, describeContext } from '../notes'
 import { useStore } from '../store'
 
 export function NoteComposer({ context, placeholder = 'Write a note…', compact = false }) {
@@ -36,27 +36,24 @@ export function NoteComposer({ context, placeholder = 'Write a note…', compact
 function NoteCard({ note, showContext }) {
   const removeNote = useNotes((s) => s.removeNote)
   const updateNote = useNotes((s) => s.updateNote)
-  const exploreStructure = useStore((s) => s.exploreStructure)
-  const exploreJourney = useStore((s) => s.exploreJourney)
-  const openLesson = useStore((s) => s.openLesson)
-  const openEpisode = useStore((s) => s.openEpisode)
+  const selectNode = useStore((s) => s.selectNode)
+  const selectJourney = useStore((s) => s.selectJourney)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(note.body)
 
   const { kind, label } = describeContext(note.context)
+  const linkable = kind !== 'general'
 
   const jump = () => {
     const ctx = note.context
     if (!ctx) return
-    if (ctx.kind === 'structure') exploreStructure(ctx.id)
-    if (ctx.kind === 'journey') exploreJourney(ctx.id)
-    if (ctx.kind === 'lesson') openLesson(ctx.id)
-    if (ctx.kind === 'episode') openEpisode(ctx.id)
+    if (ctx.kind === 'structure') selectNode(ctx.id)
+    if (ctx.kind === 'journey') selectJourney(ctx.id)
   }
 
   return (
     <div className="note">
-      {showContext && note.context && (
+      {showContext && linkable && (
         <button className="note__context" onClick={jump}>
           <span className="note__kind">{kind}</span>
           {label}
@@ -96,67 +93,6 @@ export function NoteList({ notes, empty, showContext = false }) {
   return (
     <div className="note-list">
       {notes.map((n) => <NoteCard key={n.id} note={n} showContext={showContext} />)}
-    </div>
-  )
-}
-
-export default function NotesPage() {
-  const notes = useNotes((s) => s.notes)
-  const [filter, setFilter] = useState('all')
-
-  const kinds = ['all', 'lesson', 'structure', 'journey', 'episode']
-  const visible = filter === 'all' ? notes : notes.filter((n) => n.context?.kind === filter)
-
-  const download = () => {
-    const blob = new Blob([notesToMarkdown(notes)], { type: 'text/markdown' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `neuroflow-notes-${new Date().toISOString().slice(0, 10)}.md`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  return (
-    <div className="page">
-      <header className="page__head">
-        <h1>Notes</h1>
-        <p>
-          Everything you have written, grouped by what it was written against. Stored in this
-          browser only — nothing is uploaded.
-        </p>
-      </header>
-
-      <div className="notes-toolbar">
-        <div className="filters">
-          {kinds.map((k) => (
-            <button
-              key={k}
-              className={`ctrl ctrl--tiny ${filter === k ? 'is-active' : ''}`}
-              onClick={() => setFilter(k)}
-            >
-              {k === 'all' ? `All (${notes.length})` : k}
-            </button>
-          ))}
-        </div>
-        <button className="ctrl" onClick={download} disabled={notes.length === 0}>
-          Export markdown
-        </button>
-      </div>
-
-      <div className="notes-compose">
-        <NoteComposer context={null} placeholder="A general note — an idea, a question, something to look up later…" />
-      </div>
-
-      <NoteList
-        notes={visible}
-        showContext
-        empty={
-          notes.length === 0
-            ? 'No notes yet. Add one from any lesson, structure or pathway and it will collect here.'
-            : 'Nothing in this category yet.'
-        }
-      />
     </div>
   )
 }

@@ -4,9 +4,6 @@ import { JOURNEYS, METERS } from './data/atlas'
 const BASELINE = 50
 
 export const useStore = create((set, get) => ({
-  module: 'learn',
-  lessonId: null,
-  episodeId: null,
   journeyId: JOURNEYS[0].id,
   stepIndex: 0,
   progress: 0,
@@ -15,18 +12,23 @@ export const useStore = create((set, get) => ({
   selectedNode: null,
   hoveredNode: null,
 
+  // 'brain' is the whole-organ view; 'synapse' drops to the molecular machinery
+  // behind the current step. One continuous world, two scales.
+  scale: 'brain',
+  follow: true,
+  notesOpen: false,
+  // Written by the molecular view only when the phase index actually changes,
+  // so the panel can highlight the live step without re-rendering every frame.
+  synapsePhase: 0,
+  setSynapsePhase: (i) => {
+    if (get().synapsePhase !== i) set({ synapsePhase: i })
+  },
+
   journey: () => JOURNEYS.find((j) => j.id === get().journeyId),
-
-  setModule: (module) => set({ module }),
-  openLesson: (lessonId) => set({ module: 'learn', lessonId }),
-  closeLesson: () => set({ lessonId: null }),
-  openEpisode: (episodeId) => set({ module: 'companion', episodeId }),
-  closeEpisode: () => set({ episodeId: null }),
-
-  // Cross-module jumps: land in Explore with the right thing already playing.
-  exploreJourney: (id) =>
-    set({ module: 'explore', journeyId: id, stepIndex: 0, progress: 0, playing: true, selectedNode: null }),
-  exploreStructure: (id) => set({ module: 'explore', selectedNode: id }),
+  step: () => {
+    const j = get().journey()
+    return j.steps[get().stepIndex]
+  },
 
   selectJourney: (id) =>
     set({ journeyId: id, stepIndex: 0, progress: 0, playing: true, selectedNode: null }),
@@ -36,6 +38,11 @@ export const useStore = create((set, get) => ({
   setSpeed: (speed) => set({ speed }),
   selectNode: (id) => set({ selectedNode: id }),
   hoverNode: (id) => set({ hoveredNode: id }),
+
+  setScale: (scale) => set({ scale }),
+  toggleScale: () => set((s) => ({ scale: s.scale === 'brain' ? 'synapse' : 'brain' })),
+  toggleFollow: () => set((s) => ({ follow: !s.follow })),
+  setNotesOpen: (notesOpen) => set({ notesOpen }),
 
   advance: (dt) => {
     const { playing, progress, stepIndex, speed } = get()

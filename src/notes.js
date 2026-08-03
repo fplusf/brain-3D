@@ -1,8 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { NODES, JOURNEYS } from './data/atlas'
-import { findLesson } from './data/curriculum'
-import { findEpisode } from './data/podcast'
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
@@ -46,22 +44,21 @@ export const useNotes = create(
   ),
 )
 
+const GENERAL = { label: 'General note', kind: 'general' }
+
 export function describeContext(context) {
-  if (!context) return { label: 'General note', kind: 'general' }
+  if (!context) return GENERAL
   const { kind, id } = context
-  if (kind === 'structure') {
-    return { label: NODES[id]?.name ?? id, kind: 'Structure' }
+  if (kind === 'structure' && NODES[id]) {
+    return { label: NODES[id].name, kind: 'Structure' }
   }
   if (kind === 'journey') {
-    return { label: JOURNEYS.find((j) => j.id === id)?.title ?? id, kind: 'Pathway' }
+    const journey = JOURNEYS.find((j) => j.id === id)
+    if (journey) return { label: journey.title, kind: 'Pathway' }
   }
-  if (kind === 'lesson') {
-    return { label: findLesson(id)?.title ?? id, kind: 'Lesson' }
-  }
-  if (kind === 'episode') {
-    return { label: findEpisode(id)?.title ?? id, kind: 'Episode' }
-  }
-  return { label: 'General note', kind: 'general' }
+  // Notes saved against something that no longer exists still belong to the
+  // user, so they degrade to general rather than disappearing.
+  return GENERAL
 }
 
 export function notesToMarkdown(notes) {
