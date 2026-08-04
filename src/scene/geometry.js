@@ -84,7 +84,7 @@ function shapeCerebrum(n, out, detail) {
 
   // Frontal pole narrower and lower than the parietal crown; occipital pole
   // narrows harder still and tucks down over the cerebellum.
-  x *= 1 - 0.30 * front ** 1.9 - 0.34 * back ** 1.8
+  x *= 1 - 0.26 * front ** 1.9 - 0.34 * back ** 1.8
   y *= 1 - 0.30 * front ** 1.8 - 0.30 * back ** 1.7
 
   // Widest across the parieto-temporal region, behind the midpoint.
@@ -108,7 +108,7 @@ function shapeCerebrum(n, out, detail) {
   // temporal pole, angling upward as it runs back. Below it is the temporal lobe.
   const ySylv = -0.16 - 0.36 * (z / C)
   const zWin = gauss(Math.max(0, (z - 1.15) / 0.30)) * gauss(Math.max(0, (-0.82 - z) / 0.38))
-  const sylvian = gauss((y - ySylv) / 0.13) * lat * zWin
+  const sylvian = gauss((y - ySylv) / 0.10) * lat * zWin
 
   // Temporal lobe: a distinct lobe hanging below the fissure with a blunt
   // forward pole, rather than a bulge smeared along the side.
@@ -133,20 +133,26 @@ function shapeCerebrum(n, out, detail) {
     clamp01((y + 0.02) / 0.5),
     0.9 * clamp01((Math.abs(z) - 0.85) / 0.5),
   )
-  const fissure = gauss(x / 0.075) * interhemi
+  // A slit, not a canyon: the two hemispheres meet almost flush, so the fissure
+  // has to be narrow. At 0.075 it read from above as a valley wide enough to
+  // drive down.
+  const fissure = gauss(x / 0.048) * interhemi
 
   // Gyri carry only at high tessellation; the coarse wireframe copy stays smooth.
   let gyri = 0
   if (detail) {
+    // Real gyri are ~10–15 mm across, which on this scale is a wavelength of
+    // roughly 0.15 — broader than the 5.2 frequency was giving, which read as
+    // cauliflower rather than as folded cortex.
     const w = 0.34 * fbm(x * 1.9 + 11.2, y * 1.9 + 3.1, z * 1.9 + 7.4)
-    const g = fbm((x + w) * 5.2 + 1.7, (y + w) * 5.2 + 8.3, (z + w) * 5.2 + 2.9)
+    const g = fbm((x + w) * 4.4 + 1.7, (y + w) * 4.4 + 8.3, (z + w) * 4.4 + 2.9)
     // Ridges track the mid-level contour of the noise, so they wander and fork
     // instead of tiling. Squaring sharpens the sulci without deepening the gyri.
     const ridge = 1 - Math.abs(2 * g - 1)
     gyri = 0.055 * (ridge * ridge - 0.34)
   }
 
-  const scale = 1 + gyri - 0.17 * sylvian - 0.05 * central - 0.115 * fissure
+  const scale = 1 + gyri - 0.13 * sylvian - 0.05 * central - 0.10 * fissure
   out.set(x * scale, y * scale, z * scale)
 
   // Ventral surface flattens where the brain rests on the skull base. It is not
@@ -227,16 +233,22 @@ export function makeCerebellum(detail = true) {
   const n = new THREE.Vector3()
   for (let i = 0; i < pos.count; i++) {
     n.fromBufferAttribute(pos, i).normalize()
+    // Folia run transversely across the cerebellum — around the mediolateral
+    // axis — so they have to be indexed by height and depth together. Shallower
+    // than before: at 0.024 they rendered as concentric rings on a disc, which is
+    // the one thing the cerebellum's fine parallel banding does not look like.
     const folia = detail
-      ? 0.024 * Math.sin(34 * n.y + 5.5 * n.z) + 0.009 * Math.sin(14 * n.x + 0.7)
+      ? 0.013 * Math.sin(30 * n.y + 7.0 * n.z) + 0.006 * Math.sin(13 * n.x + 0.7)
       : 0
-    const vermis = -0.11 * gauss(n.x / 0.14)
+    const vermis = -0.085 * gauss(n.x / 0.13)
     const s = 1 + folia + vermis
     // flattens where it meets the underside of the occipital lobe
     const top = Math.max(0, n.y)
-    pos.setXYZ(i, n.x * 0.98 * s, n.y * 0.42 * s * (1 - 0.18 * top), n.z * 0.62 * s)
+    pos.setXYZ(i, n.x * 0.92 * s, n.y * 0.46 * s * (1 - 0.22 * top), n.z * 0.56 * s)
   }
-  geo.translate(0, -0.74, -1.10)
+  // Sits under the occipital lobe, which the reshaped cerebrum now tucks lower —
+  // so the cerebellum follows it down and forward to stay covered by it.
+  geo.translate(0, -0.80, -0.98)
   geo.computeVertexNormals()
   return geo
 }
