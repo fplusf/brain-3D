@@ -54,7 +54,7 @@ export const MECHANISMS = {
     locus: 'receptor',
     headline: 'Inhibition amplified',
     detail:
-      'The receptor opens wider for the same amount of GABA, so every inhibitory message lands harder. Nothing new is signalling — the existing brake is simply given more leverage.',
+      'The channel opens more readily for the same amount of GABA, so every inhibitory message lands harder. Nothing new is signalling — the existing brake is simply given more leverage. (Benzodiazepines do this by raising how often the channel opens; alcohol reaches the same end by a different route.)',
   },
   gabaa_deficit: {
     id: 'gabaa_deficit',

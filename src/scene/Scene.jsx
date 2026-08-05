@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame } from '@react-three/fiber'
 import Brain from './Brain'
@@ -19,9 +19,27 @@ function Clock() {
 
 // Both scales live in one scene and cross-fade by scaling in/out, so switching
 // reads as travelling between them rather than swapping diagrams.
+// A whole-body state has no arrow to mark, so it colours the organ. The journey
+// tint is pulled towards the strongest one in play, by how much of it is in
+// play — so "slept badly" is legible on the brain itself the moment it is
+// applied, and deepens as the debt grows, without a special case per state.
+const shellTint = new THREE.Color()
+const stateTint = new THREE.Color()
+
+function useShellTint(journeyTint, systemic) {
+  return useMemo(() => {
+    const dominant = systemic?.[0]
+    if (!dominant) return journeyTint
+    shellTint.set(journeyTint)
+    stateTint.set(dominant.color)
+    return `#${shellTint.lerp(stateTint, Math.min(0.72, dominant.intensity * 0.72)).getHexString()}`
+  }, [journeyTint, systemic])
+}
+
 function Scales({ journey, step, stepIndex, scale, resolved, locus }) {
   const brain = useRef()
   const synapse = useRef()
+  const tint = useShellTint(journey.tint, resolved.systemic)
 
   useFrame((_, dt) => {
     const toSynapse = scale === 'synapse'
@@ -47,7 +65,7 @@ function Scales({ journey, step, stepIndex, scale, resolved, locus }) {
         }}
         rotation={[0, -0.35, 0]}
       >
-        <Brain tint={journey.tint} />
+        <Brain tint={tint} />
         <Pathways journey={journey} stepIndex={stepIndex} resolved={resolved} />
         <Nodes step={step} tint={journey.tint} />
       </group>

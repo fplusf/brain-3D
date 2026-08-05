@@ -250,6 +250,9 @@ export function resolve(journey, stack, cursor = {}, stepIndex = 0, progress = 1
     // Per-step confidence, so the 3D layer can dim or dash the shakier arrows
     // without knowing anything about claims.
     stepConfidence: stepConfidenceFor(journey, active, minutes),
+    // Whole-body shifts in play, strongest first. The 3D layer colours the organ
+    // with these; they have no arrow of their own to mark.
+    systemic: systemicFor(journey, active, minutes, days),
     hasTransient: active.some((p) => !p.profile?.persistent),
     hasAdaptive: active.some((p) => p.profile?.adaptive),
     advisories: active.filter((p) => p.advisory).map((p) => ({ id: p.id, label: p.label, text: p.advisory })),
@@ -260,6 +263,18 @@ const RANK = { established: 0, hypothesis: 1, contested: 2 }
 
 // The least certain claim touching a step decides how that step renders.
 // A step nobody has perturbed stays fully solid.
+//
+// An *indexed* effect is a mechanistic assertion about one specific arrow, so
+// when it declares no confidence of its own it inherits the shakiest thing its
+// perturbation asserts. That is what dashes the SSRI's step-3 arrow: the claim
+// that serotonin explains the mood lift is contested, and the arrow drawing that
+// claim should say so.
+//
+// A `step: 'all'` effect is not an assertion about any arrow — it is a whole-body
+// shift — so it never inherits. Letting it inherit meant one hypothesis-level
+// claim about amygdala reactivity, which belongs to the stress journey, dimmed
+// every step of the healthy circadian chain the moment you said you slept badly.
+// Whole-body states are carried by `systemic` instead.
 function stepConfidenceFor(journey, active, minutes) {
   const out = journey.steps.map(() => null)
   for (const p of active) {
@@ -271,14 +286,83 @@ function stepConfidenceFor(journey, active, minutes) {
     for (const effect of p.stepEffects) {
       const scope = effect.journey ?? p.base[0]
       if (scope !== journey.id) continue
-      const level = effect.confidence ?? worstClaim
-      const targets = effect.step === 'all' ? journey.steps.map((_, i) => i) : [effect.step]
-      for (const i of targets) {
-        if (out[i] == null || RANK[level] > RANK[out[i]]) out[i] = level
+      if (effect.step === 'all') {
+        if (!effect.confidence) continue
+        for (let i = 0; i < out.length; i++) {
+          if (out[i] == null || RANK[effect.confidence] > RANK[out[i]]) out[i] = effect.confidence
+        }
+        continue
       }
+      const level = effect.confidence ?? worstClaim
+      const i = effect.step
+      if (out[i] == null || RANK[level] > RANK[out[i]]) out[i] = level
     }
   }
   return out.map((v) => v ?? 'established')
+}
+
+// Which perturbations are shifting the whole body right now, as opposed to
+// acting on one arrow.
+//
+// Without this a `step: 'all'` perturbation is invisible on the brain: it moves
+// the meters and writes a note, but nothing in 3D changes, so picking "slept
+// badly" leaves you watching an untouched healthy chain. A whole-body state has
+// no single arrow to mark — so it colours the organ instead, which is also what
+// it actually means.
+function systemicFor(journey, active, minutes, days) {
+  const out = []
+  for (const p of active) {
+    const fast = p.profile?.persistent ? 1 : intensityAt(p, minutes)
+    const slow = adaptiveIntensityAt(p, days)
+    const intensity = Math.max(fast, slow)
+    if (intensity < 0.05) continue
+    const applies = p.stepEffects.some((e) => {
+      if (e.step !== 'all') return false
+      const scope = e.journey ?? null
+      return scope === null || scope === journey.id
+    })
+    if (!applies) continue
+    out.push({ id: p.id, label: p.label, color: p.color, kind: p.kind, intensity })
+  }
+  return out.sort((a, b) => b.intensity - a.intensity)
+}
+
+// Where a perturbation actually does something on a given journey, so opening it
+// can land the scene there instead of at step 0 — which is how you end up
+// reading "adenosine keeps binding" over a picture of sunlight hitting a retina.
+// Whole-body effects have no step of their own and deliberately return null.
+export function firstStepFor(perturbation, journeyId) {
+  if (!perturbation) return null
+  const steps = perturbation.stepEffects
+    .filter((e) => e.step !== 'all' && (e.journey ?? perturbation.base[0]) === journeyId)
+    .map((e) => e.step)
+  return steps.length ? Math.min(...steps) : null
+}
+
+/**
+ * Where to open a set of picks.
+ *
+ * The first pick sets the framing and keeps it: choosing "slept badly" means
+ * this is a sleep story, and it would be a non-sequitur to answer that by
+ * opening the stress pathway just because that is where sleep loss happens to
+ * own an arrow. So the journey is always the first pick's own.
+ *
+ * What moves is the *step*: the earliest arrow any applied pick actually
+ * changes. That is the fix for the real complaint — choosing "slept badly" and
+ * "had a drink" used to open on sunlight hitting a retina, five steps before
+ * anything reflected either choice. Picks that only shift the whole body have no
+ * arrow to move to and correctly start at the top, where the organ tint and the
+ * meters carry them instead.
+ *
+ * @returns { journeyId, stepIndex }
+ */
+export function entryPointFor(perturbations) {
+  const picks = perturbations.filter(Boolean)
+  if (!picks.length) return null
+
+  const journeyId = picks[0].base[0]
+  const steps = picks.map((p) => firstStepFor(p, journeyId)).filter((s) => s !== null)
+  return { journeyId, stepIndex: steps.length ? Math.min(...steps) : 0 }
 }
 
 export function labelFor(meterId) {

@@ -114,7 +114,7 @@ export const JOURNEY_SOURCES = {
     practice: [
       {
         text: 'Get outside within an hour or so of waking — a few minutes on a bright morning, longer when it is overcast.',
-        note: 'Through a window does not count: glass removes much of what the clock is reading.',
+        note: 'Through a window counts for much less than it looks like it should — not because glass filters the blue light out, but because indoor illuminance is a small fraction of outdoor even in a bright room.',
       },
       {
         text: 'Treat evening light as the other half of the lever. Bright light late pushes the whole schedule later.',

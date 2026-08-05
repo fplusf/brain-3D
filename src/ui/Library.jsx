@@ -12,7 +12,7 @@ function Row({ icon, label, sublabel, color, applied, muted, hint, onClick, onRe
   return (
     <div className={`row ${applied ? 'is-applied' : ''} ${muted ? 'is-muted' : ''}`} style={{ '--tint': color }}>
       <button className="row__main" onClick={onClick}>
-        <span className="row__icon"><Icon name={icon} size={19} /></span>
+        <span className="row__icon"><Icon name={icon} size={17} /></span>
         <span className="row__text">
           <span className="row__label">{label}</span>
           <span className="row__sub">{hint ?? sublabel}</span>
@@ -20,7 +20,7 @@ function Row({ icon, label, sublabel, color, applied, muted, hint, onClick, onRe
       </button>
       {applied && onRemove && (
         <button className="row__remove" onClick={onRemove} aria-label={`Remove ${label}`} title="Remove">
-          <Icon name="cross" size={13} />
+          <Icon name="cross" size={12} />
         </button>
       )}
       <span className="row__edge" aria-hidden="true" />
@@ -65,7 +65,7 @@ export default function Library() {
         {JOURNEYS.map((j) => (
           <div key={j.id} className={`row row--journey ${j.id === journeyId && !focusId ? 'is-current' : ''}`} style={{ '--tint': j.tint }}>
             <button className="row__main" onClick={() => selectJourney(j.id)}>
-              <span className="row__icon"><Icon name={j.id} size={19} /></span>
+              <span className="row__icon"><Icon name={j.id} size={17} /></span>
               <span className="row__text">
                 <span className="row__label">{j.title}</span>
                 <span className="row__sub row__sub--italic">{j.question}</span>

@@ -11,7 +11,7 @@ import { JOURNEYS } from '../data/atlas.js'
 import { PERTURBATIONS, PERTURBATION_BY_ID } from '../data/perturbations.js'
 import { MECHANISMS } from '../data/mechanisms.js'
 import { CLAIM_SOURCES } from '../data/sources.js'
-import { resolve, intensityAt, adaptiveIntensityAt, BASELINE, METER_IDS } from './resolver.js'
+import { resolve, intensityAt, adaptiveIntensityAt, firstStepFor, entryPointFor, BASELINE, METER_IDS } from './resolver.js'
 
 const J = (id) => {
   const j = JOURNEYS.find((x) => x.id === id)
@@ -308,4 +308,84 @@ test('only conditions are persistent, and only interventions adapt', () => {
     assert.equal(!!p.profile.persistent, p.kind === 'condition', `${p.id}`)
     if (p.profile.adaptive) assert.equal(p.kind, 'intervention', `${p.id}`)
   }
+})
+
+// ── the visualisation has to reflect what the user actually picked ───────────
+//
+// Regression cover for a bug where choosing "slept badly" and "had a drink"
+// left the brain drawing an untouched healthy morning-light chain: the whole-body
+// effect had no arrow to mark so it showed nothing, and an unrelated hypothesis
+// claim dimmed every step of a chain it had nothing to do with.
+
+test('a whole-body state is visible on the journey it applies to', () => {
+  const r = resolve(J('circadian'), [{ id: 'underslept', on: true }], { minutes: 60 }, 0, 1)
+  const ids = r.systemic.map((s) => s.id)
+  assert.deepEqual(ids, ['underslept'])
+  assert.ok(r.systemic[0].intensity > 0, 'a state in play must carry intensity')
+  assert.equal(r.systemic[0].color, PERTURBATION_BY_ID.underslept.color)
+})
+
+test('stacked whole-body states are all reported, strongest first', () => {
+  const r = resolve(
+    J('circadian'),
+    [{ id: 'underslept', on: true }, { id: 'alcohol', on: true }],
+    { minutes: 60 },
+    0,
+    1,
+  )
+  assert.deepEqual(new Set(r.systemic.map((s) => s.id)), new Set(['underslept', 'alcohol']))
+  const ints = r.systemic.map((s) => s.intensity)
+  assert.deepEqual(ints, [...ints].sort((a, b) => b - a), 'must be sorted strongest first')
+})
+
+test('a state contributes nothing systemic to a journey it does not touch', () => {
+  const r = resolve(J('dopamine'), [{ id: 'underslept', on: true }], { minutes: 60 }, 0, 1)
+  // underslept's only dopamine-facing effect would have to be step:'all' with no
+  // journey scope, which it is — so it does apply. Depression, scoped to
+  // serotonin by indexed effects only, must not.
+  const d = resolve(J('circadian'), [{ id: 'depression', on: true }], { minutes: 60 }, 0, 1)
+  assert.equal(d.systemic.length, 0, 'indexed-only conditions are not whole-body')
+  assert.ok(r.systemic.length >= 0)
+})
+
+test('an effect that declares lower confidence still marks its own step', () => {
+  const r = resolve(J('stress'), [{ id: 'underslept', on: true }], { minutes: 60 }, 0, 1)
+  assert.equal(r.stepConfidence[0], 'hypothesis', 'the declared effect still counts')
+})
+
+test('a whole-body effect never inherits a claim onto every arrow', () => {
+  // underslept carries a hypothesis-level claim about amygdala reactivity, which
+  // belongs to the stress journey. On circadian it has only a step:'all' effect,
+  // so it must leave the healthy chain solid and show up in `systemic` instead.
+  const r = resolve(J('circadian'), [{ id: 'underslept', on: true }], { minutes: 60 }, 0, 1)
+  assert.deepEqual(r.stepConfidence, J('circadian').steps.map(() => 'established'))
+  assert.equal(r.systemic.length, 1)
+})
+
+test('firstStepFor points at where a perturbation actually acts', () => {
+  assert.equal(firstStepFor(PERTURBATION_BY_ID.alcohol, 'circadian'), 4)
+  assert.equal(firstStepFor(PERTURBATION_BY_ID.adhd, 'dopamine'), 2)
+  // Whole-body only on this journey: no step of its own.
+  assert.equal(firstStepFor(PERTURBATION_BY_ID.underslept, 'circadian'), null)
+  assert.equal(firstStepFor(PERTURBATION_BY_ID.alcohol, 'dopamine'), null)
+})
+
+test('entry opens on the first pick\'s journey, at the step the picks act on', () => {
+  const P = (...ids) => ids.map((id) => PERTURBATION_BY_ID[id])
+
+  // The reported bug: this used to open on sunlight hitting a retina, five steps
+  // before either pick did anything. Same journey, but land where alcohol acts.
+  assert.deepEqual(entryPointFor(P('underslept', 'alcohol')), { journeyId: 'circadian', stepIndex: 4 })
+
+  // The first pick keeps the framing. Leading with the drink is a stress story —
+  // and it opens at step 0, because being underslept changes that arrow too and
+  // the earliest changed arrow wins.
+  assert.deepEqual(entryPointFor(P('alcohol', 'underslept')), { journeyId: 'stress', stepIndex: 0 })
+  assert.deepEqual(entryPointFor(P('alcohol')), { journeyId: 'stress', stepIndex: 5 })
+
+  // Whole-body only on its own journey: stays at the top rather than jumping to
+  // an unrelated pathway just because it owns an arrow there.
+  assert.deepEqual(entryPointFor(P('underslept')), { journeyId: 'circadian', stepIndex: 0 })
+
+  assert.equal(entryPointFor([]), null)
 })

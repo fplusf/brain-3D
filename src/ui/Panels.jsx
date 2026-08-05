@@ -227,7 +227,7 @@ function PerturbationDetail({ id }) {
       <button className="back" onClick={() => setFocus(null)}>← Back to the pathway step</button>
 
       <div className="pdetail__head">
-        <span className="pdetail__icon"><Icon name={p.icon} size={26} /></span>
+        <span className="pdetail__icon"><Icon name={p.icon} size={24} /></span>
         <div>
           <span className="chip" style={{ '--tint': p.color }}>{KIND[p.kind]}</span>
           <h2>{p.label}</h2>
@@ -310,7 +310,7 @@ function StackSummary() {
             style={{ '--tint': p.color }}
             onClick={() => focusPerturbation(id)}
           >
-            <span className="ssum__icon"><Icon name={p.icon} size={15} /></span>
+            <span className="ssum__icon"><Icon name={p.icon} size={14} /></span>
             <span className="ssum__label">{p.label}</span>
             <span className="ssum__kind">{on ? p.kind : 'muted'}</span>
           </button>
@@ -337,7 +337,7 @@ function SynapseGuide() {
 
       {driver && (
         <p className="synapse__driver" style={{ '--tint': driver.color }}>
-          <Icon name={driver.icon} size={15} />
+          <Icon name={driver.icon} size={14} />
           <span>
             <strong>{driver.label}</strong> is acting here — the molecule and the receptor state you
             are looking at are its doing, not the healthy pathway&apos;s.
@@ -532,7 +532,7 @@ function MiniStack() {
             title={p.label}
             aria-label={p.label}
           >
-            <Icon name={p.icon} size={14} />
+            <Icon name={p.icon} size={13} />
           </button>
         )
       })}
@@ -587,7 +587,7 @@ export function Timeline({ journey }) {
 
         <div className="dock">
           <button className="dock__grip" onClick={toggleDock} aria-expanded={false} title="Show controls">
-            <Icon name="chevronUp" size={15} />
+            <Icon name="chevronUp" size={14} />
           </button>
 
           <span className="dock__step">
@@ -622,7 +622,7 @@ export function Timeline({ journey }) {
   return (
     <div className="timeline">
       <button className="dock__grip dock__grip--open" onClick={toggleDock} aria-expanded title="Hide controls">
-        <Icon name="chevronDown" size={15} />
+        <Icon name="chevronDown" size={14} />
       </button>
 
       <Outcome journey={journey} />
@@ -673,7 +673,7 @@ export function Timeline({ journey }) {
             {follow ? 'Camera: following' : 'Camera: free'}
           </button>
           <button className="ctrl" onClick={recenter} title="Drop the pan and zoom (C)">
-            <span className="ctrl__icon"><Icon name="center" size={14} /></span>
+            <span className="ctrl__icon"><Icon name="center" size={13} /></span>
             Center
           </button>
           <button
@@ -682,7 +682,7 @@ export function Timeline({ journey }) {
             disabled={!canTime}
             title={canTime ? 'Show the time axis' : 'Add a state or an intervention to get a time axis'}
           >
-            <span className="ctrl__icon"><Icon name="clock" size={14} /></span>
+            <span className="ctrl__icon"><Icon name="clock" size={13} /></span>
             Time
           </button>
           <NotesButton />

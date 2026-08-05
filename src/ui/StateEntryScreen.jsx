@@ -42,7 +42,7 @@ export default function StateEntryScreen() {
                 onClick={() => toggle(chip.id)}
                 aria-pressed={on}
               >
-                <Icon name={p.icon} size={26} />
+                <Icon name={p.icon} size={24} />
                 <span className="entry__chip-label">{chip.label}</span>
                 <span className="entry__chip-sub">{p.sublabel}</span>
               </button>

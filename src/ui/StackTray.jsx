@@ -42,13 +42,13 @@ export default function StackTray() {
                 title={on ? 'Mute — keeps it in the stack' : 'Unmute'}
                 aria-pressed={on}
               >
-                <Icon name={p.icon} size={14} />
+                <Icon name={p.icon} size={13} />
               </button>
               <button className="pchip__name" onClick={() => focusPerturbation(id)} title="Show details">
                 {p.label}
               </button>
               <button className="pchip__x" onClick={() => remove(id)} aria-label={`Remove ${p.label}`}>
-                <Icon name="cross" size={11} />
+                <Icon name="cross" size={10} />
               </button>
             </span>
           )

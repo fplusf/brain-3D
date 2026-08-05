@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { JOURNEYS } from './data/atlas'
 import { PERTURBATION_BY_ID } from './data/perturbations'
-import { resolve } from './engine/resolver'
+import { resolve, firstStepFor, entryPointFor } from './engine/resolver'
 
 // The two time axes. Ten hours is enough to watch a coffee rise and clear on top
 // of a sleep debt that is still growing; eight weeks is enough to watch an SSRI's
@@ -109,7 +109,11 @@ export const useStore = create((set, get) => ({
     const transient = !p.profile?.persistent
     set((s) => ({
       journeyId: p.base[0],
-      stepIndex: 0,
+      // Land on the arrow this thing actually changes. Opening "had a drink" at
+      // step 0 put the user in front of sunlight hitting a retina while the panel
+      // explained GABA — the scene has to agree with the text next to it.
+      // Whole-body states have no such arrow and correctly start at the top.
+      stepIndex: firstStepFor(p, p.base[0]) ?? 0,
       progress: 0,
       playing: true,
       selectedNode: null,
@@ -135,13 +139,16 @@ export const useStore = create((set, get) => ({
   focusPerturbation: (id) => {
     const p = PERTURBATION_BY_ID[id]
     if (!p) return set({ focusId: id })
-    set((s) => ({
-      focusId: id,
-      journeyId: p.base.includes(s.journeyId) ? s.journeyId : p.base[0],
-      stepIndex: 0,
-      progress: 0,
-      selectedNode: null,
-    }))
+    set((s) => {
+      const journeyId = p.base.includes(s.journeyId) ? s.journeyId : p.base[0]
+      return {
+        focusId: id,
+        journeyId,
+        stepIndex: firstStepFor(p, journeyId) ?? 0,
+        progress: 0,
+        selectedNode: null,
+      }
+    })
   },
 
   setFocusMeter: (focusMeter) => set({ focusMeter }),
@@ -183,11 +190,14 @@ export const useStore = create((set, get) => ({
   // ---- entry screen -------------------------------------------------------
   applyEntry: (ids) => {
     if (!ids.length) return set({ entryOpen: false })
-    const first = PERTURBATION_BY_ID[ids[0]]
+    // Open where the picks actually do something, rather than at step 0 of the
+    // first pick's journey — which is how choosing "slept badly" and "had a
+    // drink" used to hand back an untouched sunlight-to-melatonin chain.
+    const { journeyId, stepIndex } = entryPointFor(ids.map((id) => PERTURBATION_BY_ID[id]))
     set({
       stack: ids.map((id) => ({ id, on: true })),
-      journeyId: first.base[0],
-      stepIndex: 0,
+      journeyId,
+      stepIndex,
       progress: 0,
       playing: true,
       entryOpen: false,

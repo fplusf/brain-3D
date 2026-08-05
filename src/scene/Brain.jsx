@@ -1,9 +1,22 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { cerebrum, cerebellum, brainstem } from './geometry'
 
-const rimVertex = /* glsl */ `
+// The brain is drawn the way the reference is drawn: not as a lit solid but as
+// light escaping a dark shape. Four passes, each doing one job.
+//
+//   1. a dark, unlit-ish fill that gives the volume its body
+//   2. a fresnel pass on the DETAILED mesh — every gyrus that turns away from the
+//      camera lights up, which is what draws the contour lines across the cortex
+//   3. a coarse polygonal net and its vertices, floating just outside the surface
+//   4. two back-side fresnel shells for the halo bleeding off the silhouette
+//
+// Nothing writes depth, so the far side of the net shows through the near side.
+// That x-ray reading is the whole point of the style — and it is also what lets
+// the deep structures inside the brain stay visible without being cut out.
+
+const fresnelVertex = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vView;
   void main() {
@@ -14,62 +27,157 @@ const rimVertex = /* glsl */ `
   }
 `
 
-const rimFragment = /* glsl */ `
+const fresnelFragment = /* glsl */ `
   uniform vec3 uColor;
   uniform float uIntensity;
+  uniform float uPower;
   varying vec3 vNormal;
   varying vec3 vView;
   void main() {
-    float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 3.4);
-    gl_FragColor = vec4(uColor * fresnel * uIntensity, fresnel);
+    float f = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), uPower);
+    gl_FragColor = vec4(uColor * f * uIntensity, f);
   }
 `
 
-function Shell({ geometry, wireGeometry, tint }) {
-  const rim = useRef()
+// Vertices of the coarse net, brightest where the net grazes the silhouette —
+// which is where the reference's specks cluster, because that is where a real
+// polygonal shell shows its edges.
+const pointVertex = /* glsl */ `
+  uniform float uSize;
+  varying float vRim;
+  void main() {
+    vec3 n = normalize(normalMatrix * normal);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vRim = pow(1.0 - abs(dot(n, normalize(-mv.xyz))), 1.6);
+    gl_Position = projectionMatrix * mv;
+    // uSize is a world size, converted to pixels the usual way. Getting this
+    // wrong is spectacular: a point sized in the tens of pixels turns the whole
+    // brain into one additive white blob.
+    gl_PointSize = clamp(uSize * (1200.0 / max(0.001, -mv.z)), 1.0, 7.0);
+  }
+`
+
+const pointFragment = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uAlpha;
+  varying float vRim;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0;
+    if (r > 1.0) discard;
+    float a = exp(-r * r * 3.2) * (0.14 + 0.86 * vRim) * uAlpha;
+    gl_FragColor = vec4(uColor, a);
+  }
+`
+
+function useFresnel(tint, intensity, power) {
+  return useMemo(
+    () => ({
+      uColor: { value: new THREE.Color(tint) },
+      uIntensity: { value: intensity },
+      uPower: { value: power },
+    }),
+    // Intentionally built once: the colour is pushed per frame below, and
+    // rebuilding the uniforms would drop the material's compiled program.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+}
+
+function Shell({ geometry, netGeometry, smoothGeometry, tint, glow = 1 }) {
+  const contour = useFresnel(tint, 0.30, 3.0)
+  const rim = useFresnel(tint, 0.55 * glow, 3.2)
+  const halo = useFresnel(tint, 0.22 * glow, 2.2)
+  const points = useMemo(
+    () => ({
+      uColor: { value: new THREE.Color(tint) },
+      uSize: { value: 0.045 },
+      uAlpha: { value: glow },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+
+  // The journey tint changes as the user moves through the app; the uniforms are
+  // built once (see above), so the colour is pushed rather than re-created.
   useFrame(() => {
-    if (rim.current) rim.current.uniforms.uColor.value.set(tint)
+    for (const u of [contour, rim, halo, points]) u.uColor.value.set(tint)
   })
 
   return (
     <group>
+      {/* 1 — body. Dark and barely there, so the net behind reads through it. */}
       <mesh geometry={geometry}>
-        <meshPhysicalMaterial
-          color="#8ea6ff"
-          roughness={0.44}
+        <meshStandardMaterial
+          color="#071a33"
+          emissive="#0a2f5c"
+          emissiveIntensity={0.35}
+          roughness={1}
           metalness={0}
-          transmission={0.6}
-          thickness={0.7}
-          ior={1.34}
           transparent
-          opacity={0.54}
+          opacity={0.42}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
 
-      <mesh geometry={wireGeometry} scale={1.012}>
-        <meshBasicMaterial
-          wireframe
-          color="#8fd9ff"
+      {/* 2 — the cortical contours, straight off the folded surface. */}
+      <mesh geometry={geometry}>
+        <shaderMaterial
+          vertexShader={fresnelVertex}
+          fragmentShader={fresnelFragment}
+          uniforms={contour}
           transparent
-          opacity={0.05}
+          blending={THREE.AdditiveBlending}
           depthWrite={false}
+          side={THREE.FrontSide}
         />
       </mesh>
 
-      <mesh geometry={geometry} scale={1.03}>
+      {/* 3 — the polygonal net and its vertices, held just clear of the folds. */}
+      <mesh geometry={netGeometry} scale={1.022}>
+        <meshBasicMaterial
+          wireframe
+          color={tint}
+          transparent
+          opacity={0.10 * glow}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          toneMapped={false}
+        />
+      </mesh>
+
+      <points geometry={netGeometry} scale={1.022}>
         <shaderMaterial
-          ref={rim}
-          vertexShader={rimVertex}
-          fragmentShader={rimFragment}
-          uniforms={useMemo(
-            () => ({
-              uColor: { value: new THREE.Color(tint) },
-              uIntensity: { value: 1.0 },
-            }),
-            [],
-          )}
+          vertexShader={pointVertex}
+          fragmentShader={pointFragment}
+          uniforms={points}
+          transparent
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </points>
+
+      {/* 4 — silhouette bloom: a tight rim and a wide soft halo outside it. Both
+          ride the smooth copy — off the net the halo inherits its facets and the
+          crown grows spikes; off the folded mesh every gyrus draws its own
+          outline and the brain ends up wrapped in yarn. */}
+      <mesh geometry={smoothGeometry} scale={1.05}>
+        <shaderMaterial
+          vertexShader={fresnelVertex}
+          fragmentShader={fresnelFragment}
+          uniforms={rim}
+          transparent
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.BackSide}
+        />
+      </mesh>
+
+      <mesh geometry={smoothGeometry} scale={1 + 0.11 * glow}>
+        <shaderMaterial
+          vertexShader={fresnelVertex}
+          fragmentShader={fresnelFragment}
+          uniforms={halo}
           transparent
           blending={THREE.AdditiveBlending}
           depthWrite={false}
@@ -80,12 +188,32 @@ function Shell({ geometry, wireGeometry, tint }) {
   )
 }
 
+// The cerebellum and brainstem glow less than the cerebrum. Given equal weight
+// each part draws its own complete halo and the brain reads as three balls stuck
+// together rather than one organ with parts.
 export default function Brain({ tint = '#7fd7ff' }) {
   return (
     <group>
-      <Shell geometry={cerebrum(true)} wireGeometry={cerebrum(false)} tint={tint} />
-      <Shell geometry={cerebellum(true)} wireGeometry={cerebellum(false)} tint={tint} />
-      <Shell geometry={brainstem(true)} wireGeometry={brainstem(false)} tint={tint} />
+      <Shell
+        geometry={cerebrum('fine')}
+        netGeometry={cerebrum('net')}
+        smoothGeometry={cerebrum('smooth')}
+        tint={tint}
+      />
+      <Shell
+        geometry={cerebellum('fine')}
+        netGeometry={cerebellum('net')}
+        smoothGeometry={cerebellum('smooth')}
+        tint={tint}
+        glow={0.55}
+      />
+      <Shell
+        geometry={brainstem('fine')}
+        netGeometry={brainstem('net')}
+        smoothGeometry={brainstem('smooth')}
+        tint={tint}
+        glow={0.45}
+      />
     </group>
   )
 }

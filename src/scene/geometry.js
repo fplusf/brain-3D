@@ -1,14 +1,64 @@
 import * as THREE from 'three'
 
-// Half-axes of the cerebrum ellipsoid: width, height, length.
-// Roughly the real proportions — a brain is markedly wider than it is tall,
-// which the earlier 1.22 × 1.10 figures did not capture and which is most of why
-// it read as an egg.
 // An adult brain measures roughly 167 × 140 × 93 mm (length × width × height),
-// so relative to half-length 1.78 the other two are 1.49 and 0.99. The previous
-// 1.06 height was most of why the silhouette read as a loaf: a real cerebrum is
-// distinctly low and wide.
-const A = 1.49, B = 0.99, C = 1.78
+// which fixes the bounding box: half-length 1.78, half-width 1.49, half-height
+// 0.99 in scene units.
+//
+// The box was never the problem, though. Every earlier version deformed a single
+// ellipsoid, and a single ellipsoid has one continuous outline — so the brain
+// read as a loaf no matter how the fissures were carved into it. A real cerebrum
+// in profile is two masses: a dorsal body (frontal, parietal, occipital) with a
+// temporal lobe slung below and lateral to it on each side. The step between them
+// IS the Sylvian fissure, the landmark that makes a lateral view legible as a
+// brain at all.
+//
+// So the cerebrum is built as a union of those parts. Each is star-shaped about
+// the origin along any ray, so taking the largest ray-hit distance over the set
+// unions them, and a soft max rounds the join instead of leaving a hard crease.
+const B = 0.99, C = 1.78
+
+// Dorsal body. Its crown sits at y = 0.99 (the vertex) and its underside at
+// y = −0.47, which is about where the orbital surface of the frontal lobe and the
+// tentorial surface of the occipital lobe actually sit — well above the bottom of
+// the brain. The temporal lobes supply everything below that.
+const BODY = { cx: 0, cy: 0.26, cz: -0.06, rx: 1.30, ry: 0.73, rz: 1.72 }
+
+// Temporal lobe, right side; mirrored by evaluating it against |x|. Its pole
+// reaches z = 0.86 — roughly 45 mm behind the frontal pole, as in a real brain —
+// and its floor at y = −0.82 is the lowest part of the cerebrum. Pushing it out
+// to |x| = 1.40 is what puts the widest point of the brain at the temporo-
+// parietal level rather than at the crown. It overlaps the body generously: with
+// less overlap the union left a waist deep enough that the brain read as two
+// stacked ellipsoids rather than one mass with a fissure across it.
+const TEMPORAL = { cx: 0.72, cy: -0.30, cz: -0.14, rx: 0.68, ry: 0.52, rz: 1.00 }
+
+// Frontal lobe, carrying the orbital surface. Without it the body ellipsoid's
+// underside swept up toward the frontal pole and the front of the brain looked
+// sliced off from below; in a real brain the orbital surface is close to level,
+// running forward some 40 mm above the floor of the temporal lobe. The step
+// between the two — orbital surface above, temporal pole below and behind it — is
+// the notch that reads as the front of a brain in profile.
+const FRONTAL = { cx: 0, cy: 0.10, cz: 0.75, rx: 1.10, ry: 0.62, rz: 1.00 }
+
+// Distance from the origin, along unit direction n, to the far surface of an
+// ellipsoid — i.e. where a ray from the centre of the brain leaves that part.
+// Negative when the ray misses the part altogether, so it loses every max().
+function rayHit(nx, ny, nz, e) {
+  const ax = nx / e.rx, ay = ny / e.ry, az = nz / e.rz
+  const bx = e.cx / e.rx, by = e.cy / e.ry, bz = e.cz / e.rz
+  const a = ax * ax + ay * ay + az * az
+  const b = -2 * (ax * bx + ay * by + az * bz)
+  const c = bx * bx + by * by + bz * bz - 1
+  const disc = b * b - 4 * a * c
+  if (disc <= 0) return -1
+  return (-b + Math.sqrt(disc)) / (2 * a)
+}
+
+// Polynomial soft max: a fillet of width k where the two parts meet.
+function smax(a, b, k) {
+  const h = clamp01(0.5 + (0.5 * (a - b)) / k)
+  return a * h + b * (1 - h) + k * h * (1 - h)
+}
 
 // --- value noise -------------------------------------------------------------
 // Gyri were previously a product of sines, which reads as a criss-cross grid
@@ -77,54 +127,48 @@ const fbm = (x, y, z) => clamp01(
 // Each block below is one recognisable feature; comment them out one at a time
 // and you can see which part of the silhouette it owns.
 function shapeCerebrum(n, out, detail) {
-  let x = n.x * A, y = n.y * B, z = n.z * C
+  // Union of the parts. The temporal lobe is evaluated against |x| so one
+  // definition serves both hemispheres, which keeps the radius even in x — and
+  // therefore keeps the result symmetric when the signed direction is scaled by it.
+  const rBody = smax(rayHit(n.x, n.y, n.z, BODY), rayHit(n.x, n.y, n.z, FRONTAL), 0.22)
+  const rTemp = rayHit(Math.abs(n.x), n.y, n.z, TEMPORAL)
+  const r = smax(rBody, rTemp, 0.30)
 
-  const front = Math.max(0, z / C)
-  const back = Math.max(0, -z / C)
+  let x = n.x * r, y = n.y * r, z = n.z * r
 
-  // Frontal pole narrower and lower than the parietal crown; occipital pole
-  // narrows harder still and tucks down over the cerebellum.
-  x *= 1 - 0.26 * front ** 1.9 - 0.34 * back ** 1.8
-  y *= 1 - 0.30 * front ** 1.8 - 0.30 * back ** 1.7
+  const front = clamp01(z / C)
+  const back = clamp01(-z / C)
 
-  // Widest across the parieto-temporal region, behind the midpoint.
-  x *= 1 + 0.06 * gauss((z + 0.35) / 0.85)
-
-  // The long axis is not level: the occipital end rides down, the frontal end up.
-  y -= 0.17 * back ** 2.3
-  y += 0.03 * front ** 2
-
-  // The dorsal profile of a real brain is a long, shallow arch with its high
-  // point behind the midline, not the dome of an ellipsoid. Flatten the crown and
-  // shift its apex back.
-  const dorsal = Math.max(0, y / B)
-  y *= 1 - 0.11 * dorsal ** 2 * (0.55 + 0.45 * gauss((z - 0.85) / 1.1))
+  // The frontal lobes converge toward the midline; the occipital pole narrows
+  // harder still and tucks down over the cerebellum, so the back of the brain in
+  // profile slopes rather than ending on a vertical face.
+  x *= 1 - 0.14 * front ** 2.2 - 0.16 * back ** 2.2
+  // The occipital lobe both narrows and shortens vertically as it runs back, so
+  // the pole comes to a blunt point at about mid-height with the cerebellum
+  // tucked under it. Without the vertical taper the back of the brain ended on a
+  // tall convex wall, which is the one thing a lateral view makes obvious.
+  y *= 1 - 0.16 * back ** 1.7
+  y -= 0.22 * back ** 2.4
 
   // Only the lateral surfaces get the fissures — carving them across the
   // midline would slice the brain in half.
-  const lat = Math.min(1, (Math.abs(x) / A) ** 1.8)
+  const lat = clamp01((Math.abs(x) / 1.15) ** 1.5)
 
-  // Sylvian fissure: the deepest landmark on the lateral surface. Low at the
-  // temporal pole, angling upward as it runs back. Below it is the temporal lobe.
-  const ySylv = -0.16 - 0.36 * (z / C)
-  const zWin = gauss(Math.max(0, (z - 1.15) / 0.30)) * gauss(Math.max(0, (-0.82 - z) / 0.38))
-  const sylvian = gauss((y - ySylv) / 0.10) * lat * zWin
+  // Sylvian fissure. Rather than positioning it by hand, read it off the union:
+  // it runs exactly where the two parts trade places, because that seam is what
+  // the fissure is. Windowed to fade out behind the temporal lobe, where in a
+  // real brain the temporal cortex merges continuously into the parietal.
+  const seam = gauss((rBody - rTemp) / 0.070)
+  const sylvian = seam * lat * gauss(Math.max(0, (-0.55 - z) / 0.5))
 
-  // Temporal lobe: a distinct lobe hanging below the fissure with a blunt
-  // forward pole, rather than a bulge smeared along the side.
-  const below = clamp01((ySylv - y) / 0.5)
-  const temporal = below * zWin * gauss(Math.max(0, (-y - 0.88) / 0.30))
-  // The flare tapers off toward the temporal pole — the lobe is widest under the
-  // parietal region and comes to a rounded point at the front. Without the taper
-  // it flared full-width right to the tip and the brain grew a shelf either side
-  // of the frontal lobes, plainly visible head-on.
-  x *= 1 + 0.20 * temporal * (1 - 0.65 * front ** 1.4)
-  y -= 0.09 * temporal
+  // Central sulcus: crosses the dorsal surface obliquely, sitting further back
+  // near the vertex and running forward as it descends toward the Sylvian
+  // fissure. It is the boundary between the frontal and parietal lobes.
+  const zCentral = -0.20 + 0.62 * clamp01(y / B)
+  const central = gauss((z - zCentral) / 0.10) * clamp01((y + 0.05) / 0.45)
 
-  // Central sulcus: crosses the dorsal surface obliquely, running forward as it
-  // descends toward the Sylvian fissure.
-  const zCentral = -0.12 + 0.58 * Math.max(0, y / B)
-  const central = gauss((z - zCentral) / 0.11) * clamp01((y + 0.1) / 0.45)
+  // Parieto-occipital sulcus: shallower, near-vertical, and much further back.
+  const parietoOcc = gauss((z + 1.28) / 0.09) * clamp01((y + 0.1) / 0.5)
 
   // Longitudinal fissure between the hemispheres: the dorsal surface, and also
   // the full height of both poles, where in a real brain the two hemispheres are
@@ -149,19 +193,19 @@ function shapeCerebrum(n, out, detail) {
     // Ridges track the mid-level contour of the noise, so they wander and fork
     // instead of tiling. Squaring sharpens the sulci without deepening the gyri.
     const ridge = 1 - Math.abs(2 * g - 1)
-    gyri = 0.055 * (ridge * ridge - 0.34)
+    gyri = 0.05 * (ridge * ridge - 0.34)
   }
 
-  const scale = 1 + gyri - 0.13 * sylvian - 0.05 * central - 0.10 * fissure
+  const scale = 1 + gyri - 0.075 * sylvian - 0.05 * central - 0.035 * parietoOcc - 0.10 * fissure
   out.set(x * scale, y * scale, z * scale)
 
-  // Ventral surface flattens where the brain rests on the skull base. It is not
-  // one plane: the orbital surface under the frontal lobe sits well above the
-  // temporal floor, and the floor lifts again at the back where the tentorium
-  // carries the occipital lobe over the cerebellum. A single flat clamp gave the
-  // brain a slab for a base, visible from the front as a straight edge.
-  const floor = -0.82 + 0.26 * front ** 1.6 + 0.22 * back ** 1.8 - 0.06 * gauss((z - 0.25) / 0.7)
-  if (out.y < floor) out.y = floor + (out.y - floor) * 0.5
+  // The inferior surface of the temporal lobe is flat where it rests on the floor
+  // of the middle cranial fossa, so soften the ellipsoid's rounded underside
+  // there. Only there: a flat clamp across the whole base gave the brain a slab
+  // for a bottom, and the orbital surface under the frontal lobe genuinely does
+  // sit some 40 mm above the temporal floor.
+  const floor = -0.80 + 0.30 * front ** 2.2 + 0.34 * back ** 1.8
+  if (out.y < floor) out.y = floor + (out.y - floor) * 0.45
 }
 
 // Deforming a 50k-vertex icosphere is not free, and the scene unmounts every
@@ -172,9 +216,22 @@ function cached(key, build) {
   return cache.get(key)
 }
 
-export const cerebrum = (detail) => cached(`cerebrum-${detail}`, () => makeCerebrum(detail))
-export const cerebellum = (detail) => cached(`cerebellum-${detail}`, () => makeCerebellum(detail))
-export const brainstem = (detail) => cached(`brainstem-${detail}`, () => makeBrainstem(detail))
+// Three levels, because the style asks three different things of the same shape:
+//   'fine'   — every gyrus, for the surface itself
+//   'net'    — coarse and unfolded, for the abstract polygon net drawn over it
+//   'smooth' — dense but unfolded, for the glow shells. Blowing the folded mesh
+//              up by 5% to make a halo turns every gyrus into its own outline and
+//              the brain ends up wrapped in tangled yarn; the halo needs the
+//              silhouette without the folding.
+const SUBDIVISIONS = {
+  cerebrum: { fine: 48, smooth: 28, net: 8 },
+  cerebellum: { fine: 26, smooth: 18, net: 3 },
+  brainstem: { fine: [64, 22], smooth: [40, 18], net: [12, 7] },
+}
+
+export const cerebrum = (level) => cached(`cerebrum-${level}`, () => makeCerebrum(level))
+export const cerebellum = (level) => cached(`cerebellum-${level}`, () => makeCerebellum(level))
+export const brainstem = (level) => cached(`brainstem-${level}`, () => makeBrainstem(level))
 
 // IcosahedronGeometry is NOT indexed — every triangle carries its own three
 // vertices — so computeVertexNormals() on it yields flat face normals and the
@@ -210,8 +267,9 @@ function weldSphere(geo) {
   return out
 }
 
-export function makeCerebrum(detail = true) {
-  const geo = weldSphere(new THREE.IcosahedronGeometry(1, detail ? 48 : 12))
+export function makeCerebrum(level = 'fine') {
+  const detail = level === 'fine'
+  const geo = weldSphere(new THREE.IcosahedronGeometry(1, SUBDIVISIONS.cerebrum[level]))
   const pos = geo.attributes.position
   const n = new THREE.Vector3()
   const out = new THREE.Vector3()
@@ -227,8 +285,9 @@ export function makeCerebrum(detail = true) {
 // Wider, flatter, and tucked up under the occipital lobe rather than dangling
 // off the back of it. Two hemispheres split by the vermis, with the tight
 // horizontal folia that are the cerebellum's signature.
-export function makeCerebellum(detail = true) {
-  const geo = weldSphere(new THREE.IcosahedronGeometry(1, detail ? 26 : 8))
+export function makeCerebellum(level = 'fine') {
+  const detail = level === 'fine'
+  const geo = weldSphere(new THREE.IcosahedronGeometry(1, SUBDIVISIONS.cerebellum[level]))
   const pos = geo.attributes.position
   const n = new THREE.Vector3()
   for (let i = 0; i < pos.count; i++) {
@@ -244,18 +303,23 @@ export function makeCerebellum(detail = true) {
     const s = 1 + folia + vermis
     // flattens where it meets the underside of the occipital lobe
     const top = Math.max(0, n.y)
-    pos.setXYZ(i, n.x * 0.92 * s, n.y * 0.46 * s * (1 - 0.22 * top), n.z * 0.56 * s)
+    pos.setXYZ(i, n.x * 0.84 * s, n.y * 0.40 * s * (1 - 0.22 * top), n.z * 0.52 * s)
   }
-  // Sits under the occipital lobe, which the reshaped cerebrum now tucks lower —
-  // so the cerebellum follows it down and forward to stay covered by it.
-  geo.translate(0, -0.80, -0.98)
+  // Tucked up under the occipital lobe rather than hung off the back of it: its
+  // crown at y = −0.32 meets the tentorial surface of the reshaped cerebrum, its
+  // floor at −1.10 is the lowest point of the brain (a little below the temporal
+  // lobes, as in life), and its posterior surface at z = −1.54 stays inside the
+  // occipital pole at −1.80, so the cerebrum overhangs it rather than the other
+  // way round.
+  geo.translate(0, -0.72, -1.02)
   geo.computeVertexNormals()
   return geo
 }
 
 // Midbrain, a pronounced pons bulge, then a tapering medulla. A constant-radius
 // tube is the one thing a brainstem is definitely not.
-export function makeBrainstem(detail = true) {
+export function makeBrainstem(level = 'fine') {
+  const [segments, radials] = SUBDIVISIONS.brainstem[level]
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, -0.26, -0.10),
     new THREE.Vector3(0, -0.60, -0.20),
@@ -263,7 +327,7 @@ export function makeBrainstem(detail = true) {
     new THREE.Vector3(0, -1.35, -0.19),
     new THREE.Vector3(0, -1.60, -0.14),
   ])
-  const geo = new THREE.TubeGeometry(curve, detail ? 64 : 18, 0.135, detail ? 22 : 10, false)
+  const geo = new THREE.TubeGeometry(curve, segments, 0.135, radials, false)
 
   // Sweep the radius along the axis. The pons also bulges forward more than
   // back, which is what gives the brainstem its profile from the side.

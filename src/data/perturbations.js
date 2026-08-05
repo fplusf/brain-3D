@@ -524,7 +524,7 @@ export const PERTURBATIONS = [
         meterDeltas: { stress: -26, alertness: -10, focus: -12 },
         potentiated: true,
         overrideMolecule: 'benzo',
-        note: 'It cannot fire the receptor itself — it makes the receptor open wider for the GABA that is already arriving. A modulator, not a switch.',
+        note: 'It cannot fire the receptor itself — it makes the channel open more often for the GABA that is already arriving. A modulator, not a switch.',
       },
     ],
     profile: { persistent: false, onsetMin: 30, halfLifeMin: 480 },
