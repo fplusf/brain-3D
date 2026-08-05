@@ -46,6 +46,8 @@ export default function Library() {
   const selectPerturbation = useStore((s) => s.selectPerturbation)
   const removePerturbation = useStore((s) => s.removePerturbation)
   const applyPreset = useStore((s) => s.applyPreset)
+  const toggleLeftPanel = useStore((s) => s.toggleLeftPanel)
+  const mobile = useStore((s) => s.mobile)
 
   const activeIds = new Set(stack.filter((e) => e.on).map((e) => e.id))
   const inStack = new Set(stack.map((e) => e.id))
@@ -58,6 +60,11 @@ export default function Library() {
           <h1>Neuroflow</h1>
           <p>Trace a signal from the world to your state of mind</p>
         </div>
+        {/* The arrow points where the panel goes: sideways out of the column
+            layout, downwards out of the sheet one. */}
+        <button className="panel__close" onClick={toggleLeftPanel} aria-label="Close panel" title="Close panel">
+          <Icon name={mobile ? 'chevronDown' : 'chevronLeft'} size={15} />
+        </button>
       </div>
 
       <Divider label="Healthy pathways" hint="The control" />

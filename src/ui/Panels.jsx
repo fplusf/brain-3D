@@ -469,9 +469,14 @@ export function DetailPanel({ journey }) {
   const selectNode = useStore((s) => s.selectNode)
   const scale = useStore((s) => s.scale)
   const focusId = useStore((s) => s.focusId)
+  const toggleRightPanel = useStore((s) => s.toggleRightPanel)
+  const mobile = useStore((s) => s.mobile)
 
   return (
     <aside className="panel panel--right">
+      <button className="panel__close panel__close--right" onClick={toggleRightPanel} aria-label="Close panel" title="Close panel">
+        <Icon name={mobile ? 'chevronDown' : 'chevronRight'} size={15} />
+      </button>
       {/* Scrolls. However long it gets, the chart below does not move. */}
       <div className="panel__scroll">
         <AdvisoryBanner />
@@ -561,6 +566,8 @@ export function Timeline({ journey }) {
   const setTimeMode = useStore((s) => s.setTimeMode)
   const seek = useStore((s) => s.seek)
   const stepBy = useStore((s) => s.stepBy)
+  const fullscreen = useStore((s) => s.fullscreen)
+  const toggleFullscreen = useStore((s) => s.toggleFullscreen)
 
   const total = journey.steps.length
   const scrub = (stepIndex + progress) / total
@@ -612,6 +619,15 @@ export function Timeline({ journey }) {
               <SkipIcon />
             </button>
           </div>
+
+          <button
+            className="ctrl ctrl--tiny ctrl--icon"
+            onClick={toggleFullscreen}
+            title="Fullscreen the brain (F)"
+            aria-label="Fullscreen"
+          >
+            <Icon name="expand" size={13} />
+          </button>
 
           <NotesButton />
         </div>
@@ -684,6 +700,10 @@ export function Timeline({ journey }) {
           >
             <span className="ctrl__icon"><Icon name="clock" size={13} /></span>
             Time
+          </button>
+          <button className="ctrl" onClick={toggleFullscreen} title="Fullscreen the brain (F)">
+            <span className="ctrl__icon"><Icon name="expand" size={13} /></span>
+            Fullscreen
           </button>
           <NotesButton />
         </div>

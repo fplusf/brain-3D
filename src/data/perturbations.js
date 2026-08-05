@@ -123,7 +123,11 @@ export const PERTURBATIONS = [
     icon: 'alcohol',
     color: '#d6c39a',
     substance: true,
-    base: ['stress', 'circadian'],
+    // Sleep leads. base[0] is where opening this thing lands the scene, and the
+    // stress chain opens on a perceived threat — nothing about having a drink
+    // implies one, so it read as a non-sequitur. An evening drink is a sleep
+    // story first; the stress rebound is still here, one journey along.
+    base: ['circadian', 'stress'],
     mechanismId: 'gabaa_potentiate',
     stepEffects: [
       {
@@ -595,13 +599,4 @@ export const PRESETS = [
     timeMode: true,
     track: 'weeks',
   },
-]
-
-// Entry-screen chips. Deliberately plain language, and deliberately not a
-// questionnaire — picking one models what that thing does, nothing about you.
-export const ENTRY_CHIPS = [
-  { id: 'underslept', label: 'Slept badly' },
-  { id: 'coffee', label: 'Had coffee' },
-  { id: 'alcohol', label: 'Had a drink' },
-  { id: 'nicotine', label: 'Nicotine' },
 ]

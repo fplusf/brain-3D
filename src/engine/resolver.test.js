@@ -11,7 +11,7 @@ import { JOURNEYS } from '../data/atlas.js'
 import { PERTURBATIONS, PERTURBATION_BY_ID } from '../data/perturbations.js'
 import { MECHANISMS } from '../data/mechanisms.js'
 import { CLAIM_SOURCES } from '../data/sources.js'
-import { resolve, intensityAt, adaptiveIntensityAt, firstStepFor, entryPointFor, BASELINE, METER_IDS } from './resolver.js'
+import { resolve, intensityAt, adaptiveIntensityAt, firstStepFor, BASELINE, METER_IDS } from './resolver.js'
 
 const J = (id) => {
   const j = JOURNEYS.find((x) => x.id === id)
@@ -368,24 +368,4 @@ test('firstStepFor points at where a perturbation actually acts', () => {
   // Whole-body only on this journey: no step of its own.
   assert.equal(firstStepFor(PERTURBATION_BY_ID.underslept, 'circadian'), null)
   assert.equal(firstStepFor(PERTURBATION_BY_ID.alcohol, 'dopamine'), null)
-})
-
-test('entry opens on the first pick\'s journey, at the step the picks act on', () => {
-  const P = (...ids) => ids.map((id) => PERTURBATION_BY_ID[id])
-
-  // The reported bug: this used to open on sunlight hitting a retina, five steps
-  // before either pick did anything. Same journey, but land where alcohol acts.
-  assert.deepEqual(entryPointFor(P('underslept', 'alcohol')), { journeyId: 'circadian', stepIndex: 4 })
-
-  // The first pick keeps the framing. Leading with the drink is a stress story —
-  // and it opens at step 0, because being underslept changes that arrow too and
-  // the earliest changed arrow wins.
-  assert.deepEqual(entryPointFor(P('alcohol', 'underslept')), { journeyId: 'stress', stepIndex: 0 })
-  assert.deepEqual(entryPointFor(P('alcohol')), { journeyId: 'stress', stepIndex: 5 })
-
-  // Whole-body only on its own journey: stays at the top rather than jumping to
-  // an unrelated pathway just because it owns an arrow there.
-  assert.deepEqual(entryPointFor(P('underslept')), { journeyId: 'circadian', stepIndex: 0 })
-
-  assert.equal(entryPointFor([]), null)
 })

@@ -13,10 +13,17 @@ export const STREAM_LABEL_ID = '__stream_head__'
 
 const TUBULAR = 64
 const RADIAL = 8
-// Many small dots rather than a few large ones: the point they make is "a stream
-// of something is flowing", and beads big enough to read individually look like a
-// row of balls on a wire instead.
-const PARTICLES = 90
+// The count has to be read against the bead size and the length of an arc. The
+// shortest pathway here is a little over two units long, so at 90 beads of radius
+// 0.017 they sat closer together than their own diameter and the stream fused into
+// a solid ribbon: nothing visibly moved, it only shimmered. At 26 there is a clear
+// gap between beads even on the short arcs, and a gap is the only thing that makes
+// the direction of travel readable.
+const PARTICLES = 26
+const PARTICLE_RADIUS = 0.026
+// Laps of the arc per second. At 0.3 a bead crossed the whole pathway in three
+// seconds, which past the fusion point above read as a strobe rather than a flow.
+const PARTICLE_SPEED = 0.11
 
 function useArc(step) {
   return useMemo(() => makeArc(NODES[step.from].pos, NODES[step.to].pos), [step.from, step.to])
@@ -118,15 +125,15 @@ function Stream({ step, moleculeId }) {
 
   useFrame(({ clock }) => {
     const progress = useStore.getState().progress
-    const t0 = clock.elapsedTime * 0.3
+    const t0 = clock.elapsedTime * PARTICLE_SPEED
     if (mesh.current) {
       for (let i = 0; i < PARTICLES; i++) {
         const t = (t0 + i / PARTICLES) % 1
         dummy.position.copy(curve.getPointAt(Math.min(0.999, t)))
         const fade = 1 - Math.abs(t - progress * 0.5) / Math.max(progress, 0.05)
-        // Floor raised with the smaller dot: a 15% scale of a 0.017 sphere is
-        // sub-pixel, so the tail of the stream simply vanished.
-        dummy.scale.setScalar(t <= progress ? Math.max(0.45, Math.min(1, fade + 0.4)) : 0)
+        // The tail is dimmed by shrinking, so the floor cannot go far below the
+        // head or the back of the stream drops out of sight entirely.
+        dummy.scale.setScalar(t <= progress ? Math.max(0.62, Math.min(1, fade + 0.4)) : 0)
         dummy.updateMatrix()
         mesh.current.setMatrixAt(i, dummy.matrix)
       }
@@ -145,9 +152,9 @@ function Stream({ step, moleculeId }) {
 
     if (head.current) {
       head.current.position.copy(live)
-      head.current.scale.setScalar(0.6 + 0.15 * Math.sin(clock.elapsedTime * 6))
+      head.current.scale.setScalar(0.6 + 0.15 * Math.sin(clock.elapsedTime * 3.4))
     }
-    const beat = 0.23 + 0.016 * Math.sin(clock.elapsedTime * 5)
+    const beat = 0.23 + 0.016 * Math.sin(clock.elapsedTime * 3)
     if (glyph.current) {
       glyph.current.position.copy(live)
       glyph.current.scale.setScalar(atNode ? 0 : beat)
@@ -157,7 +164,7 @@ function Stream({ step, moleculeId }) {
   return (
     <group>
       <instancedMesh ref={mesh} args={[undefined, undefined, PARTICLES]}>
-        <sphereGeometry args={[0.017, 10, 10]} />
+        <sphereGeometry args={[PARTICLE_RADIUS, 12, 12]} />
         <meshBasicMaterial color={color} toneMapped={false} />
       </instancedMesh>
       <sprite ref={head}>

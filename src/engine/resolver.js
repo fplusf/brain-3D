@@ -339,32 +339,6 @@ export function firstStepFor(perturbation, journeyId) {
   return steps.length ? Math.min(...steps) : null
 }
 
-/**
- * Where to open a set of picks.
- *
- * The first pick sets the framing and keeps it: choosing "slept badly" means
- * this is a sleep story, and it would be a non-sequitur to answer that by
- * opening the stress pathway just because that is where sleep loss happens to
- * own an arrow. So the journey is always the first pick's own.
- *
- * What moves is the *step*: the earliest arrow any applied pick actually
- * changes. That is the fix for the real complaint — choosing "slept badly" and
- * "had a drink" used to open on sunlight hitting a retina, five steps before
- * anything reflected either choice. Picks that only shift the whole body have no
- * arrow to move to and correctly start at the top, where the organ tint and the
- * meters carry them instead.
- *
- * @returns { journeyId, stepIndex }
- */
-export function entryPointFor(perturbations) {
-  const picks = perturbations.filter(Boolean)
-  if (!picks.length) return null
-
-  const journeyId = picks[0].base[0]
-  const steps = picks.map((p) => firstStepFor(p, journeyId)).filter((s) => s !== null)
-  return { journeyId, stepIndex: steps.length ? Math.min(...steps) : 0 }
-}
-
 export function labelFor(meterId) {
   return METERS.find((m) => m.id === meterId)?.label ?? meterId
 }

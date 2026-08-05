@@ -20,11 +20,14 @@ export function LabelLayer({ items }) {
             if (el) labelEls.set(item.id, el)
             else labelEls.delete(item.id)
           }}
-          className={`node-label ${item.active ? 'is-active' : ''} ${item.kind ? `node-label--${item.kind}` : ''}`}
+          className={`node-label ${item.active ? 'is-active' : ''} ${item.kind ? `node-label--${item.kind}` : ''} ${item.preview ? 'has-preview' : ''}`}
           style={labelStyle(item)}
         >
-          {item.icon && <GlyphSvg name={item.icon} />}
-          <span className="node-label__text">{item.text}</span>
+          <span className="node-label__row">
+            {item.icon && <GlyphSvg name={item.icon} />}
+            <span className="node-label__text">{item.text}</span>
+          </span>
+          {item.preview && <span className="node-label__preview">{item.preview}</span>}
         </div>
       ))}
     </div>
@@ -121,8 +124,17 @@ export function LabelProjector({ items }) {
       if (behind) continue
       const x = (v.x * 0.5 + 0.5) * size.width
       const y = (-v.y * 0.5 + 0.5) * size.height
+      // Held inside the viewport. A chip is centred on the thing it names, so one
+      // near an edge hangs half off screen — barely noticeable on a wide window
+      // and unreadable on a phone, where a name is often wider than the margin it
+      // has to sit in. Nudging it back in costs a few pixels of accuracy and keeps
+      // the word legible; the marker it belongs to is directly above it either way.
+      const half = el.offsetWidth / 2
+      const clamped = size.width > half * 2 + 12
+        ? Math.min(Math.max(x, half + 6), size.width - half - 6)
+        : x
       // translate(-50%, 0) anchors the label's top edge, so it hangs below.
-      el.style.transform = `translate(-50%, 0) translate(${x}px, ${y + gap}px)`
+      el.style.transform = `translate(-50%, 0) translate(${clamped}px, ${y + gap}px)`
     }
   })
 

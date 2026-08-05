@@ -19,6 +19,7 @@ export default function CameraRig({ enabled = true }) {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
   const width = useThree((s) => s.size.width)
+  const height = useThree((s) => s.size.height)
   const controls = useRef()
 
   const target = useMemo(() => new THREE.Vector3(0, -0.15, 0), [])
@@ -61,11 +62,37 @@ export default function CameraRig({ enabled = true }) {
   // than the three-quarter angle that suits the whole brain.
   const angle = useRef(null)
 
+  const leftOpen = useStore((s) => s.leftOpen)
+  const rightOpen = useStore((s) => s.rightOpen)
+  const fullscreenChrome = useStore((s) => s.fullscreen)
+  const mobile = useStore((s) => s.mobile)
+  // Only reserve room for the panels that are actually on screen — closing one,
+  // or going fullscreen, hands that width straight back to the brain. On a phone
+  // the panels are bottom sheets rather than columns, so they take no width at
+  // all and there is nothing to reserve.
+  const reserved = useMemo(() => {
+    if (fullscreenChrome || mobile) return 14
+    return (leftOpen ? 328 : 0) + (rightOpen ? 398 : 0) + 14
+  }, [leftOpen, rightOpen, fullscreenChrome, mobile])
+
+  // The fov is vertical, so how much world fits across the frame depends on the
+  // aspect ratio, and the distances below are px-to-world numbers tuned on a
+  // landscape window. Run the same numbers on a portrait one and both temporal
+  // lobes fall off the sides — a phone is a third as wide as it is tall, and a
+  // portrait tablet is not much better. So: measure how far the shape is from the
+  // aspect those numbers assume, and pull back by that much. Landscape is at or
+  // past the reference and stays exactly as it was.
+  const REFERENCE_ASPECT = 1.4
+  const fit = useMemo(() => {
+    const aspect = width / Math.max(1, height)
+    return aspect < REFERENCE_ASPECT ? Math.min(2.6, REFERENCE_ASPECT / aspect) : 1
+  }, [width, height])
+
   // How far back we need to sit so the brain clears the overlaying side panels.
   const baseDistance = useMemo(() => {
-    const usable = Math.max(320, width - 740)
-    return THREE.MathUtils.clamp(4400 / usable, 8, 17)
-  }, [width])
+    const usable = Math.max(320, width - reserved)
+    return THREE.MathUtils.clamp((4400 / usable) * fit, 8, 20)
+  }, [width, reserved, fit])
 
   useEffect(() => {
     distance.current = baseDistance
@@ -181,6 +208,91 @@ export default function CameraRig({ enabled = true }) {
     }
   }, [gl, camera, baseDistance])
 
+  // --- touch: pinch to zoom, two-finger drag to pan -------------------------
+  // One finger orbits, which OrbitControls already does. The second finger is the
+  // modifier key a phone does not have: pinching is the wheel, and dragging two
+  // fingers together is the ctrl-drag. Both feed the same zoom multiplier and pan
+  // offset as the mouse gestures, so the rig's every-frame damping cannot undo them.
+  useEffect(() => {
+    const el = gl.domElement
+    const touches = new Map()
+    const right = new THREE.Vector3()
+    const up = new THREE.Vector3()
+    let startSpread = 0
+    let startZoom = 1
+    let lastMid = null
+
+    const pair = () => [...touches.values()]
+    const spread = () => {
+      const [a, b] = pair()
+      return Math.hypot(a.x - b.x, a.y - b.y)
+    }
+    const midpoint = () => {
+      const [a, b] = pair()
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    }
+
+    const onDown = (e) => {
+      if (e.pointerType !== 'touch') return
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (touches.size !== 2) return
+      startSpread = spread()
+      startZoom = zoom.current
+      lastMid = midpoint()
+      // The gesture has stopped being an orbit the moment the second finger lands.
+      if (controls.current) controls.current.enableRotate = false
+    }
+
+    const onMove = (e) => {
+      if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (touches.size !== 2) return
+
+      const now = spread()
+      if (startSpread > 8 && now > 8) {
+        // Fingers apart means closer, so the ratio is inverted against distance.
+        zoom.current = THREE.MathUtils.clamp((startZoom * startSpread) / now, 0.12, 3)
+      }
+
+      const mid = midpoint()
+      if (lastMid) {
+        const dx = mid.x - lastMid.x
+        const dy = mid.y - lastMid.y
+        const perPixel =
+          (2 * distance.current * Math.tan((camera.fov * Math.PI) / 360)) / el.clientHeight
+        right.setFromMatrixColumn(camera.matrixWorld, 0)
+        up.setFromMatrixColumn(camera.matrixWorld, 1)
+        pan.current.addScaledVector(right, -dx * perPixel)
+        pan.current.addScaledVector(up, dy * perPixel)
+        if (pan.current.length() > baseDistance * 0.75) {
+          pan.current.setLength(baseDistance * 0.75)
+        }
+      }
+      lastMid = mid
+    }
+
+    const onUp = (e) => {
+      if (e.pointerType !== 'touch') return
+      touches.delete(e.pointerId)
+      if (touches.size < 2) {
+        lastMid = null
+        startSpread = 0
+        if (controls.current) controls.current.enableRotate = true
+      }
+    }
+
+    el.addEventListener('pointerdown', onDown)
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerup', onUp)
+    el.addEventListener('pointercancel', onUp)
+    return () => {
+      el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('pointercancel', onUp)
+    }
+  }, [gl, camera, baseDistance])
+
   // Recentre: forget the pan and the wheel zoom. The rig damps back rather than
   // snapping, so it reads as the view settling instead of a cut.
   useEffect(() => {
@@ -196,7 +308,10 @@ export default function CameraRig({ enabled = true }) {
   useFrame((_, dt) => {
     const c = controls.current
     if (!c) return
-    const { follow, playing, scale, stepIndex, progress, dwell } = useStore.getState()
+    const {
+      follow, playing, scale, stepIndex, progress, dwell, selectedNode,
+      mobile: isMobile, dockOpen, fullscreen: isFullscreen,
+    } = useStore.getState()
 
     angle.current = follow && scale === 'synapse' ? { phi: 1.42, theta: 0.34 } : null
 
@@ -206,25 +321,32 @@ export default function CameraRig({ enabled = true }) {
     if (enabled && follow && scale === 'brain') {
       const journey = useStore.getState().journey()
       const step = journey.steps[stepIndex]
+      const space = getSpace('brain')
+      const selected = selectedNode && NODES[selectedNode] ? NODES[selectedNode] : null
 
-      // Track the head of the signal itself rather than the midpoint, so the
-      // camera travels with the molecule instead of watching from a fixed spot.
-      const curve = makeArc(NODES[step.from].pos, NODES[step.to].pos)
-      const head = curve.getPointAt(THREE.MathUtils.clamp(progress, 0, 1))
-
-      // Selecting a node no longer moves the camera — a click on a marker
-      // recentres instead, so the rig only ever follows the signal.
-      desired.copy(head)
+      if (selected) {
+        // A clicked marker takes the camera to it directly. This overrides
+        // following the signal until the selection is cleared.
+        desired.set(...selected.pos)
+      } else {
+        // Track the head of the signal itself rather than the midpoint, so the
+        // camera travels with the molecule instead of watching from a fixed spot.
+        const curve = makeArc(NODES[step.from].pos, NODES[step.to].pos)
+        const head = curve.getPointAt(THREE.MathUtils.clamp(progress, 0, 1))
+        desired.copy(head)
+      }
 
       // Atlas coordinates are local to the rotated brain group, so a raw copy
       // would aim the camera a little to one side of the node it is framing.
-      const space = getSpace('brain')
       if (space && space.scale.x > 0.6) desired.applyMatrix4(space.matrixWorld)
 
-      // Tighten in while a step is running, ease back out when it finishes.
+      // Tighten in while a step is running, ease back out when it finishes; a
+      // selected node gets its own close, steady framing.
       const span = new THREE.Vector3(...NODES[step.from].pos)
         .distanceTo(new THREE.Vector3(...NODES[step.to].pos))
-      const wanted = baseDistance * (playing ? 0.62 + Math.min(span, 4) * 0.075 : 0.92)
+      const wanted = selected
+        ? baseDistance * 0.58
+        : baseDistance * (playing ? 0.62 + Math.min(span, 4) * 0.075 : 0.92)
 
       // Broadside the step. A pathway running straight at the camera reads as a
       // dot that barely moves, so while a step plays the rig swings round until
@@ -235,8 +357,10 @@ export default function CameraRig({ enabled = true }) {
       // During the hold at a destination the current step is over, so the rig
       // spends the pause turning towards the hop about to happen — by the time
       // the signal sets off again the camera is already broadside to it.
+      // Skipped while a node is selected: swinging the view would fight the
+      // framing the click just asked for.
       const aimStep = dwell > 0 ? (journey.steps[stepIndex + 1] ?? step) : step
-      if (playing && orbitAge.current > 2) {
+      if (!selected && playing && orbitAge.current > 2) {
         chord.set(...NODES[aimStep.to].pos).sub(from.set(...NODES[aimStep.from].pos))
         if (space && space.scale.x > 0.6) chord.transformDirection(space.matrixWorld)
         side.crossVectors(chord, WORLD_UP)
@@ -261,13 +385,13 @@ export default function CameraRig({ enabled = true }) {
     } else if (scale === 'synapse') {
       // The synapse spans roughly 5 units across and 4 tall, and the side panels
       // eat into the usable width just as they do in the brain view.
-      const usable = Math.max(320, width - 740)
+      const usable = Math.max(320, width - reserved)
       target.x = damp(target.x, 0, 2.5, dt)
       target.y = damp(target.y, 0.5, 2.5, dt)
       target.z = damp(target.z, 0, 2.5, dt)
       distance.current = damp(
         distance.current,
-        THREE.MathUtils.clamp(5200 / usable, 9, 17) * zoom.current,
+        THREE.MathUtils.clamp((5200 / usable) * fit, 9, 20) * zoom.current,
         2.5,
         dt,
       )
@@ -302,6 +426,18 @@ export default function CameraRig({ enabled = true }) {
     // into `aimed` rather than added to `target`, which is damped and persists —
     // folding it in would re-add the offset on every frame.
     aimed.copy(target).add(pan.current)
+
+    // The side panels take width from the brain and the rig answers by sitting
+    // further back. The docked bar takes height, and on a phone it takes a lot of
+    // it — half the screen with the controls open. Backing off does not help there,
+    // because the bottom of the frame is covered rather than narrowed: what is
+    // needed is to aim below the model so it rides up into the part still visible.
+    if (isMobile && !isFullscreen) {
+      const covered = dockOpen ? 0.46 : 0.08
+      const worldHalfHeight = distance.current * Math.tan((camera.fov * Math.PI) / 360)
+      camUp.setFromMatrixColumn(camera.matrixWorld, 1)
+      aimed.addScaledVector(camUp, -worldHalfHeight * covered)
+    }
 
     // Preserve the user's orbit angle, override only target + distance.
     offset.copy(camera.position).sub(c.target)

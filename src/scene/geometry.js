@@ -358,7 +358,13 @@ export function makeArc(from, to, lift = 0.34) {
   const a = new THREE.Vector3(...from)
   const b = new THREE.Vector3(...to)
   const mid = a.clone().add(b).multiplyScalar(0.5)
-  const outward = mid.clone().normalize().multiplyScalar(mid.length() * lift + 0.18)
+  const span = a.distanceTo(b)
+  // The 0.18 floor is tuned for long, cross-brain hops, where the bow needs a
+  // minimum to read as an arc at all. Capped to half the hop's own length so
+  // a short adjacent step (hypothalamus -> pituitary) never bows out further
+  // than the whole hop itself, which is what turned it into a wide loop.
+  const bow = Math.min(mid.length() * lift + 0.18, span * 0.5)
+  const outward = mid.clone().normalize().multiplyScalar(bow)
   mid.add(outward)
   return new THREE.CatmullRomCurve3([a, mid, b])
 }

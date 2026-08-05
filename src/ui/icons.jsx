@@ -123,6 +123,29 @@ const Center = wrap(<>
 
 const ChevronUp = wrap(<><path d="M6 14.5 12 8.5l6 6" /></>)
 const ChevronDown = wrap(<><path d="M6 9.5 12 15.5l6-6" /></>)
+const ChevronLeft = wrap(<><path d="M14.5 6 8.5 12l6 6" /></>)
+const ChevronRight = wrap(<><path d="M9.5 6l6 6-6 6" /></>)
+
+// The two panels named rather than gestured at: on a phone the side columns
+// become sheets, and a bare chevron at the top of the screen does not say what
+// it would open.
+const Layers = wrap(<>
+  <path d="M12 3.2 3.6 7.5 12 11.8l8.4-4.3z" />
+  <path d="M3.6 12.2 12 16.5l8.4-4.3" />
+  <path d="M3.6 16.6 12 20.9l8.4-4.3" />
+</>)
+const Info = wrap(<>
+  <circle cx="12" cy="12" r="8.4" />
+  <path d="M12 11.2v5.4" />
+  <circle cx="12" cy="7.9" r="1" fill="currentColor" stroke="none" />
+</>)
+
+const Expand = wrap(<>
+  <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+</>)
+const Compress = wrap(<>
+  <path d="M9 4v5H4M15 4v5h5M20 20h-5v-5M4 20h5v-5" />
+</>)
 
 const ICONS = {
   // journeys
@@ -152,6 +175,12 @@ const ICONS = {
   center: Center,
   chevronUp: ChevronUp,
   chevronDown: ChevronDown,
+  chevronLeft: ChevronLeft,
+  chevronRight: ChevronRight,
+  expand: Expand,
+  compress: Compress,
+  layers: Layers,
+  info: Info,
 }
 
 export function Icon({ name, size = 18 }) {

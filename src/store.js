@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { JOURNEYS } from './data/atlas'
 import { PERTURBATION_BY_ID } from './data/perturbations'
-import { resolve, firstStepFor, entryPointFor } from './engine/resolver'
+import { resolve } from './engine/resolver'
 
 // The two time axes. Ten hours is enough to watch a coffee rise and clear on top
 // of a sleep debt that is still growing; eight weeks is enough to watch an SSRI's
@@ -10,6 +10,18 @@ export const SPAN = { minutes: 600, days: 56 }
 
 // How long the signal holds at each destination before setting off again.
 export const DWELL = 1
+
+// One breakpoint, shared by the CSS and the JS, because the two have to agree:
+// below it the side panels stop being columns and become bottom sheets, and the
+// code that decides what is open has to know that a sheet covers the brain.
+//
+// Height is in it as well as width. A phone held sideways is 844 wide and 390
+// tall: wide enough to pass a width test, nowhere near tall enough for a layout
+// that stacks three columns above a control bar.
+export const MOBILE_QUERY = '(max-width: 900px), (max-height: 520px)'
+const isNarrow = () =>
+  typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches
+const startedNarrow = isNarrow()
 
 export const useStore = create((set, get) => ({
   journeyId: JOURNEYS[0].id,
@@ -30,11 +42,10 @@ export const useStore = create((set, get) => ({
   // stacking is a sum in the resolver, not a pipeline.
   stack: [],
   focusId: null,        // which perturbation the right panel is expanded on
-  entryOpen: true,      // the "how's your brain right now" front door
   timeMode: false,      // is the time axis in play, or plain step scrubbing
-  // The bottom panel starts closed. It overlays the brain, and the brain is the
-  // product — the controls are one click away rather than always in the way.
-  dockOpen: false,
+  // On a phone the dock is an overlay on a screen that has no width to spare, so
+  // it starts as the slim bar and the reading surfaces open on demand.
+  dockOpen: !startedNarrow,
   track: 'hours',       // 'hours' | 'weeks'
   timeMinutes: 0,
   timeDays: 0,
@@ -49,6 +60,36 @@ export const useStore = create((set, get) => ({
   scale: 'brain',
   follow: true,
   notesOpen: false,
+
+  // ---- chrome: side panels and fullscreen ---------------------------------
+  // The panels are overlays on a full-bleed canvas, not layout that squeezes
+  // it — so closing one is purely about reclaiming a clear look at the brain,
+  // never about the scene needing the room.
+  // Narrow screens have room for the brain or a panel, not both — so both start
+  // closed there and only one can be up at a time.
+  leftOpen: !startedNarrow,
+  rightOpen: !startedNarrow,
+  fullscreen: false,
+  mobile: startedNarrow,
+  // Crossing the breakpoint (rotation, a resized window) has to re-decide the
+  // chrome: three columns' worth of open panels is two stacked sheets on a phone.
+  setMobile: (mobile) =>
+    set((s) => {
+      if (s.mobile === mobile) return {}
+      if (!mobile) return { mobile }
+      return { mobile, leftOpen: false, rightOpen: false, dockOpen: false }
+    }),
+  toggleLeftPanel: () =>
+    set((s) => (s.leftOpen
+      ? { leftOpen: false }
+      : { leftOpen: true, rightOpen: s.mobile ? false : s.rightOpen })),
+  toggleRightPanel: () =>
+    set((s) => (s.rightOpen
+      ? { rightOpen: false }
+      : { rightOpen: true, leftOpen: s.mobile ? false : s.leftOpen })),
+  closeSheets: () => set((s) => (s.mobile ? { leftOpen: false, rightOpen: false } : {})),
+  toggleFullscreen: () => set((s) => ({ fullscreen: !s.fullscreen })),
+  setFullscreen: (fullscreen) => set({ fullscreen }),
   // Written by the molecular view only when the phase index actually changes,
   // so the panel can highlight the live step without re-rendering every frame.
   synapsePhase: 0,
@@ -76,7 +117,12 @@ export const useStore = create((set, get) => ({
   },
 
   selectJourney: (id) =>
-    set({ journeyId: id, stepIndex: 0, progress: 0, playing: true, selectedNode: null, focusId: null }),
+    set((s) => ({
+      journeyId: id, stepIndex: 0, progress: 0, playing: true, selectedNode: null, focusId: null,
+      // The library is a sheet over the brain on a phone: having picked something,
+      // what you want to see is the thing you picked, not the list you picked it from.
+      ...(s.mobile ? { leftOpen: false } : null),
+    })),
 
   // ---- stack --------------------------------------------------------------
   addPerturbation: (id) =>
@@ -109,11 +155,11 @@ export const useStore = create((set, get) => ({
     const transient = !p.profile?.persistent
     set((s) => ({
       journeyId: p.base[0],
-      // Land on the arrow this thing actually changes. Opening "had a drink" at
-      // step 0 put the user in front of sunlight hitting a retina while the panel
-      // explained GABA — the scene has to agree with the text next to it.
-      // Whole-body states have no such arrow and correctly start at the top.
-      stepIndex: firstStepFor(p, p.base[0]) ?? 0,
+      // Always from the top of the chain. Jumping straight to the arrow this
+      // thing changes skips the story that leads to it, and for anything whose
+      // only arrow is the journey's last one it lands on an animation that is
+      // already over. It autoplays, so the changed arrow arrives anyway.
+      stepIndex: 0,
       progress: 0,
       playing: true,
       selectedNode: null,
@@ -128,6 +174,7 @@ export const useStore = create((set, get) => ({
         ? Math.min(SPAN.minutes, Math.max(s.timeMinutes, p.profile?.initial ? 0 : Math.min(p.profile?.onsetMin ?? 0, 120)))
         : s.timeMinutes,
       track: p.profile?.adaptive ? 'weeks' : s.track,
+      ...(s.mobile ? { leftOpen: false } : null),
     }))
   },
 
@@ -144,9 +191,12 @@ export const useStore = create((set, get) => ({
       return {
         focusId: id,
         journeyId,
-        stepIndex: firstStepFor(p, journeyId) ?? 0,
+        stepIndex: 0,
         progress: 0,
         selectedNode: null,
+        // This is "show me this thing", and on a phone the panel it shows it in
+        // is closed — so asking for it has to open it.
+        ...(s.mobile ? { rightOpen: true, leftOpen: false } : null),
       }
     })
   },
@@ -162,13 +212,13 @@ export const useStore = create((set, get) => ({
     set({ timeDays: Math.max(0, Math.min(SPAN.days, timeDays)), autoScrub: false }),
 
   applyPreset: (preset) =>
-    set({
+    set((s) => ({
       stack: preset.stack.map((id) => ({ id, on: true })),
       journeyId: preset.journeyId,
       stepIndex: 0,
       progress: 0,
+      dwell: 0,
       playing: true,
-      entryOpen: false,
       focusId: preset.stack[0],
       timeMode: !!preset.timeMode,
       dockOpen: !!preset.timeMode,
@@ -177,7 +227,8 @@ export const useStore = create((set, get) => ({
       timeDays: 0,
       autoScrub: false,
       selectedNode: null,
-    }),
+      ...(s.mobile ? { leftOpen: false } : null),
+    })),
 
   // "Play the crash" and its siblings: scrub the time cursor, not the steps.
   startAutoScrub: () => set((s) => ({
@@ -186,27 +237,6 @@ export const useStore = create((set, get) => ({
     timeDays: s.track === 'weeks' ? 0 : s.timeDays,
   })),
   stopAutoScrub: () => set({ autoScrub: false }),
-
-  // ---- entry screen -------------------------------------------------------
-  applyEntry: (ids) => {
-    if (!ids.length) return set({ entryOpen: false })
-    // Open where the picks actually do something, rather than at step 0 of the
-    // first pick's journey — which is how choosing "slept badly" and "had a
-    // drink" used to hand back an untouched sunlight-to-melatonin chain.
-    const { journeyId, stepIndex } = entryPointFor(ids.map((id) => PERTURBATION_BY_ID[id]))
-    set({
-      stack: ids.map((id) => ({ id, on: true })),
-      journeyId,
-      stepIndex,
-      progress: 0,
-      playing: true,
-      entryOpen: false,
-      focusId: ids[0],
-      timeMinutes: 60,
-      autoScrub: false,
-    })
-  },
-  skipEntry: () => set({ entryOpen: false }),
 
   setStep: (i) => set({ stepIndex: i, progress: 0 }),
   togglePlay: () => set((s) => ({ playing: !s.playing })),

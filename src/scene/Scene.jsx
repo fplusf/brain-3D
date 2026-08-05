@@ -89,6 +89,7 @@ export default function Scene({ journey, stepIndex, labels }) {
   const step = journey.steps[stepIndex]
   const selectNode = useStore((s) => s.selectNode)
   const scale = useStore((s) => s.scale)
+  const mobile = useStore((s) => s.mobile)
   const resolved = useResolved()
 
   // The resolver already decided which mechanism owns the live step, so the
@@ -98,8 +99,11 @@ export default function Scene({ journey, stepIndex, labels }) {
   return (
     <Canvas
       camera={{ position: [4.8, 2.4, 7.6], fov: 36 }}
-      dpr={[1, 2]}
-      gl={{ antialias: true, alpha: true }}
+      // Phones ship 3x panels on a fraction of the GPU. Rendering every one of
+      // those pixels buys nothing here — the scene is glow sprites and soft
+      // shells, not fine text — and costs the frame rate the animation lives on.
+      dpr={mobile ? [1, 1.6] : [1, 2]}
+      gl={{ antialias: !mobile, alpha: true, powerPreference: 'high-performance' }}
       onPointerMissed={() => selectNode(null)}
     >
       <Clock />

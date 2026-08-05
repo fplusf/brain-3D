@@ -11,9 +11,28 @@
 
 * { box-sizing: border-box; }
 
+/* Every control here is tapped, often twice in a row — stepping through a journey,
+   nudging a speed. Without this the browser waits out its double-tap-to-zoom delay
+   before each one and treats the second tap as a zoom. */
+button, input, a, textarea { touch-action: manipulation; }
+
 html, body, #root {
   height: 100%;
+  /* 100% resolves against the static viewport, which on a lot of hosts
+     (mobile browser chrome, embedded webviews) is taller than what is
+     actually visible — the bottom of the page, and the docked transport
+     bar living there, ends up cut off. dvh tracks the real visible area. */
+  height: 100dvh;
   margin: 0;
+  /* The page itself must never scroll — everything overlaying the canvas is
+     positioned absolute against .app, so a stray scroll on the outer <html>
+     (the element body's own overflow:hidden does not reach) drags every one
+     of those overlays out of view along with it. */
+  overflow: hidden;
+  /* A drag that starts on the canvas is an orbit, and a flick inside a panel that
+     runs out of list is the end of that list — neither is a pull-to-refresh or a
+     rubber-band of the page behind them. */
+  overscroll-behavior: none;
 }
 
 body {
@@ -32,6 +51,9 @@ body {
   grid-template-rows: 1fr auto;
   gap: 18px;
   padding: 18px;
+  /* Keeps the docked transport bar clear of a device's home indicator /
+     gesture bar instead of sitting flush against it. */
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 
 .stage {
@@ -96,8 +118,79 @@ body {
   box-shadow: 0 0 22px color-mix(in srgb, var(--journey-tint) 70%, transparent);
   transition: background 500ms ease, box-shadow 500ms ease;
 }
+.brand > div { flex: 1 1 auto; min-width: 0; }
 .brand h1 { margin: 0; font-size: 17px; letter-spacing: -0.02em; }
 .brand p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+/* ---------- panel close / reopen ----------
+   Same slim icon-button language as the dock grip — never a bare native
+   <button>, which is why an unstyled one reads as a stray white slab. */
+.panel__close {
+  flex: none;
+  display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 9px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: background 160ms ease, color 160ms ease;
+}
+.panel__close:hover { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+
+/* On the right panel it rides the inner (left) edge as a slim tab rather than
+   floating over the top-right corner, where it sat on top of the advisory
+   copy. Mirrors .panel-reopen, so closing and reopening are the same gesture
+   in the same place. */
+.panel__close--right {
+  position: absolute; top: 50%; left: 0; z-index: 5;
+  transform: translateY(-50%);
+  width: 22px; height: 46px;
+  border-radius: 0 12px 12px 0;
+  border-left: none;
+  transition: background 160ms ease, color 160ms ease, width 160ms ease;
+}
+.panel__close--right:hover { width: 26px; }
+
+.panel-reopen {
+  position: absolute; top: 50%; z-index: 30;
+  display: grid; place-items: center;
+  width: 26px; height: 46px; border-radius: 0 12px 12px 0;
+  transform: translateY(-50%);
+  background: var(--panel);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border); border-left: none;
+  color: var(--muted); cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, width 160ms ease;
+}
+.panel-reopen:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); width: 30px; }
+.panel-reopen--left { left: 0; }
+.panel-reopen--right { right: 0; border-radius: 12px 0 0 12px; border-left: 1px solid var(--border); border-right: none; }
+/* An edge tab needs no name — it is obviously the panel it came out of. A pill at
+   the top of a phone screen does, so the word ships in the markup and only the
+   narrow layout shows it. */
+.panel-reopen__label { display: none; }
+
+/* Dismisses whichever sheet is up, on the layouts where a sheet covers the brain. */
+.panel-scrim {
+  position: absolute; inset: 0; z-index: 44;
+  background: rgba(4, 6, 14, 0.45);
+  animation: fade-in 180ms ease;
+}
+
+.fullscreen-exit {
+  position: absolute; top: 18px; left: 50%; z-index: 30;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 7px;
+  padding: 9px 16px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text);
+  background: var(--panel);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  transition: background 160ms ease;
+}
+.fullscreen-exit:hover { background: rgba(255, 255, 255, 0.1); }
+
+.ctrl--icon { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; flex: none; }
 
 /* ---------- left panel: grouped library ----------
    The dividers are load-bearing, not decoration. A transient state, a lifelong
@@ -431,14 +524,32 @@ body {
 /* ---------- 3D labels ---------- */
 .node-label {
   --tint: var(--journey-tint);
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px;
   padding: 3px 8px; border-radius: 7px; white-space: nowrap;
   font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 500;
   color: #cfd8ff; background: rgba(8, 11, 24, 0.82);
   border: 1px solid var(--border);
   pointer-events: none; user-select: none;
+  transition: opacity 200ms ease, padding 180ms ease, background 180ms ease, border-color 180ms ease;
 }
+.node-label__row { display: inline-flex; align-items: center; gap: 5px; }
 .node-label__icon { flex: none; color: var(--glyph, var(--tint)); opacity: 0.9; }
+
+/* Hover preview: the one label the cursor is actually over grows into a small
+   card with the node's one-line description, instead of the plain name chip
+   every other visible label stays as. */
+.node-label.has-preview {
+  white-space: normal; width: max-content; max-width: 220px;
+  padding: 8px 11px 9px;
+  background: color-mix(in srgb, var(--glyph, var(--tint)) 10%, rgba(8, 11, 24, 0.92));
+  border-color: color-mix(in srgb, var(--glyph, var(--tint)) 45%, var(--border));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.node-label.has-preview .node-label__row { font-size: 11.5px; font-weight: 600; color: #fff; }
+.node-label__preview {
+  font-size: 11px; font-weight: 400; line-height: 1.4; color: var(--muted);
+  white-space: normal;
+}
 .node-label.is-active {
   color: #fff;
   border-color: color-mix(in srgb, var(--tint) 55%, transparent);
@@ -469,7 +580,7 @@ body {
 }
 .labels .node-label {
   position: absolute; top: 0; left: 0;
-  transition: opacity 200ms ease;
+  transition: opacity 200ms ease, padding 180ms ease, background 180ms ease, border-color 180ms ease;
   will-change: transform;
 }
 /* The stream chip moves every frame, so a transition on it would lag the head. */
@@ -564,7 +675,6 @@ body {
 .sheet {
   position: absolute; left: 50%; bottom: 0; z-index: 47;
   width: 100%; max-width: 640px; max-height: 74%;
-  transform: translate(-50%, 102%);
   display: flex; flex-direction: column;
   padding: 10px 26px 26px;
   background: rgba(12, 16, 30, 0.97);
@@ -572,7 +682,10 @@ body {
   border-top: 1px solid color-mix(in srgb, var(--journey-tint) 30%, transparent);
   border-radius: 22px 22px 0 0;
   box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.55);
-  transform: translateY(102%);
+  /* -50% keeps it centred throughout; only the Y term should ever move, so
+     the open/close transition is purely vertical rather than a diagonal
+     snap back to centre. */
+  transform: translate(-50%, 102%);
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .sheet.is-open { transform: translate(-50%, 0); }
@@ -976,71 +1089,13 @@ body {
 .ctrl__icon { display: inline-grid; place-items: center; vertical-align: -3px; margin-right: 5px; }
 .ctrl:disabled { opacity: 0.35; cursor: not-allowed; }
 
-/* ---------- entry screen ----------
-   The front door. Full-bleed over a dimmed brain, one question, four chips. */
-.entry {
-  position: absolute; inset: 0; z-index: 60;
-  display: grid; place-items: center; padding: 24px;
-  background: radial-gradient(90% 70% at 50% 40%, rgba(6, 8, 18, 0.72), rgba(4, 5, 12, 0.94));
-  backdrop-filter: blur(10px) saturate(120%);
-  animation: fade-in 320ms ease;
-}
-.entry__inner { width: 100%; max-width: 620px; text-align: center; }
-.entry__eyebrow {
-  display: block; margin-bottom: 14px;
-  font-size: 10px; text-transform: uppercase; letter-spacing: 0.3em;
-  color: var(--journey-tint); font-weight: 700;
-}
-.entry h1 {
-  margin: 0 0 12px; font-size: clamp(26px, 4.4vw, 40px);
-  letter-spacing: -0.03em; line-height: 1.1;
-}
-.entry__sub {
-  margin: 0 auto 30px; max-width: 46ch;
-  font-size: 13.5px; line-height: 1.62; color: var(--muted);
-}
-
-.entry__chips {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 10px; margin-bottom: 26px;
-}
-.entry__chip {
-  --tint: #7fd7ff;
-  display: flex; flex-direction: column; align-items: center; gap: 7px;
-  padding: 18px 12px; border-radius: 15px; cursor: pointer; font: inherit;
-  color: var(--text);
-  background: rgba(255,255,255,0.035);
-  border: 1px solid var(--border);
-  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
-}
-.entry__chip:hover { transform: translateY(-2px); background: rgba(255,255,255,0.07); }
-.entry__chip svg { color: var(--muted); transition: color 180ms ease; }
-.entry__chip.is-on {
-  background: color-mix(in srgb, var(--tint) 15%, transparent);
-  border-color: var(--tint);
-}
-.entry__chip.is-on svg { color: var(--tint); }
-.entry__chip-label { font-size: 13.5px; font-weight: 600; }
-.entry__chip.is-on .entry__chip-label { color: var(--tint); }
-.entry__chip-sub { font-size: 10.5px; line-height: 1.4; color: var(--muted); }
-
-.entry__actions { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.entry__go { min-width: 240px; padding: 12px 24px; font-size: 13.5px; }
-.entry__skip {
-  background: none; border: none; cursor: pointer; font: inherit;
-  font-size: 12.5px; color: var(--muted); padding: 4px;
-}
-.entry__skip:hover { color: var(--text); }
-
-@media (max-width: 1180px) {
-  .entry__chips { grid-template-columns: repeat(2, 1fr); }
-}
-
 /* ---------- collapsed dock ----------
-   The bottom panel is an overlay on the brain, so it defaults to a single slim
-   row. Scrub, step, play and the applied stack all stay reachable; the reading
-   surfaces (outcome, stack tray, time chart, step strip) open on demand. */
-.timeline.is-collapsed { padding: 0; overflow: hidden; }
+   The bottom panel is an overlay on the brain, so collapsing it leaves a single
+   slim row. Scrub, step, play and the applied stack all stay reachable; the
+   reading surfaces (outcome, stack tray, time chart, step strip) open on demand.
+   Not clipped: the scrubber's thumb is centred on the panel's top edge, so
+   overflow:hidden would cut the one moving part in half. */
+.timeline.is-collapsed { padding: 0; }
 
 .dock {
   display: flex; align-items: center; gap: 12px;
@@ -1095,12 +1150,240 @@ body {
 /* The scrubber becomes a hairline along the panel's top edge when collapsed, so
    position is still readable and draggable without spending a row on it. */
 .scrubber__range--edge {
-  position: absolute; top: 0; left: 0; right: 0;
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3;
   width: 100%; margin: 0; height: 3px; border-radius: 18px 18px 0 0;
   background: rgba(255, 255, 255, 0.09);
 }
-.scrubber__range--edge::-webkit-slider-thumb { width: 11px; height: 11px; }
-.scrubber__range--edge::-moz-range-thumb { width: 11px; height: 11px; }
+.scrubber__range--edge::-webkit-slider-thumb { width: 12px; height: 12px; }
+.scrubber__range--edge::-moz-range-thumb { width: 12px; height: 12px; }
 
 .timeline { position: relative; }
 .timeline:not(.is-collapsed) { padding-top: 24px; }
+
+/* ==========================================================================
+   Narrow layout — phones and split windows
+   --------------------------------------------------------------------------
+   The desktop layout is three columns beside a brain. There is no version of
+   that which survives 390px, so below the breakpoint the shape changes rather
+   than shrinking: the brain takes the whole screen and the two side columns
+   become bottom sheets over it, one at a time, dismissed by tapping the brain.
+   Everything needed to keep watching stays in the docked bar at the bottom.
+
+   Keep this query in step with MOBILE_QUERY in store.js — the JS decides what is
+   open on the assumption that these rules are the ones in force.
+   ========================================================================== */
+@media (max-width: 900px), (max-height: 520px) {
+  .app {
+    display: block;
+    padding: 0;
+    gap: 0;
+  }
+
+  /* ---------- side panels become bottom sheets ---------- */
+  .panel--left,
+  .panel--right {
+    position: fixed;
+    left: 0; right: 0; bottom: 0; top: auto;
+    z-index: 45;
+    width: auto; max-height: 82dvh;
+    border-radius: 20px 20px 0 0;
+    border-left: none; border-right: none; border-bottom: none;
+    /* Opaque rather than translucent: a phone sheet covers the brain instead of
+       sitting beside it, and reading long copy through a moving 3D scene is
+       needlessly hard work. */
+    background: rgba(11, 15, 28, 0.97);
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.55);
+    animation: sheet-rise 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .panel--left {
+    padding: 16px 16px max(18px, env(safe-area-inset-bottom));
+  }
+
+  .panel--right { padding: 0; }
+  .panel--right .panel__scroll {
+    /* Room for the close pill, which rides the corner over this scroll area. */
+    padding: 52px 16px 4px;
+  }
+  .panel--right .panel__sticky {
+    padding: 0 16px max(14px, env(safe-area-inset-bottom));
+  }
+
+  /* The right panel's close control is a tab on its inner edge when it is a
+     column. A sheet has no inner edge, so it goes back to being a corner button. */
+  .panel__close--right {
+    top: 12px; right: 12px; left: auto;
+    transform: none;
+    width: 34px; height: 34px;
+    border-radius: 11px;
+    border-left: 1px solid var(--border);
+  }
+  .panel__close--right:hover { width: 34px; }
+
+  /* ---------- the two reopen tabs become named pills at the top ---------- */
+  .panel-reopen {
+    top: max(12px, env(safe-area-inset-top));
+    transform: none;
+    display: flex; gap: 7px;
+    width: auto; height: 36px; padding: 0 13px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    font: inherit; font-size: 12.5px; font-weight: 500;
+    color: var(--text);
+  }
+  .panel-reopen:hover { width: auto; }
+  .panel-reopen--left { left: 12px; }
+  .panel-reopen--right {
+    right: 12px; left: auto;
+    border-radius: 12px;
+    border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+  }
+  .panel-reopen__label { display: inline; }
+
+  .fullscreen-exit { top: max(12px, env(safe-area-inset-top)); }
+
+  /* ---------- the docked bar ---------- */
+  .timeline {
+    position: fixed;
+    left: 0; right: 0; bottom: 0; top: auto;
+    z-index: 30;
+    max-height: 76dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 16px 16px 0 0;
+    border-left: none; border-right: none; border-bottom: none;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .timeline.is-collapsed {
+    overflow: visible;
+    padding: 0 0 max(2px, env(safe-area-inset-bottom));
+  }
+  .timeline:not(.is-collapsed) { padding-top: 12px; }
+
+  /* In flow and sticky rather than floating over the top edge: the expanded dock
+     scrolls on a phone, and a grip that scrolls away leaves no way to close it. */
+  .timeline:not(.is-collapsed) .dock__grip--open {
+    position: sticky; top: 0; z-index: 4;
+    transform: none;
+    margin: 0 auto 10px;
+    width: 58px; height: 20px;
+  }
+
+  .dock { gap: 8px; padding: 7px 9px; }
+  /* Fullscreen reclaims panel space, and on a phone the panels are already off
+     screen; notes live one tap away in the expanded dock. Neither earns a slot
+     in a row this narrow. */
+  .dock .ctrl--icon,
+  .dock .notes-btn { display: none; }
+  .dock__step { flex: 1 1 auto; }
+  .dock__title { font-size: 12px; }
+  /* A four-item stack would otherwise eat the row and leave the step title as an
+     ellipsis. Capped and scrollable: the first few chips and a readable title beat
+     every chip and no title. */
+  .ministack {
+    gap: 4px;
+    max-width: 98px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ministack::-webkit-scrollbar { display: none; }
+  .ministack__chip { flex: none; width: 30px; height: 30px; }
+
+  /* Tap targets, not cursor targets. */
+  .transport--slim { gap: 4px; }
+  .transport--slim .transport__btn { width: 36px; height: 36px; }
+  .transport--slim .transport__btn--primary { width: 42px; height: 42px; }
+  .dock__grip { width: 34px; height: 34px; }
+  .scrubber__range--edge { height: 5px; }
+  .scrubber__range--edge::-webkit-slider-thumb { width: 16px; height: 16px; }
+  .scrubber__range--edge::-moz-range-thumb { width: 16px; height: 16px; }
+
+  /* ---------- expanded dock: one thing per row ---------- */
+  .timeline__steps {
+    /* Six steps cannot each hold a title at this width, so the strip scrolls and
+       snaps instead of squeezing every one into an ellipsis. */
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .timeline__steps::-webkit-scrollbar { display: none; }
+  .tstep { flex: 0 0 44%; scroll-snap-align: start; }
+
+  .controls {
+    display: flex;
+    flex-direction: column;
+    /* Rows, not centred columns: the three-column grid this replaces centres its
+       children, which would size each row to its content and hang the overflowing
+       one off both edges instead of letting it scroll. */
+    align-items: stretch;
+    gap: 10px;
+  }
+  /* Transport first: it is what the bar is for. */
+  .controls .transport { order: 1; }
+  .controls__group { order: 2; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .controls__group::-webkit-scrollbar { display: none; }
+  .controls__group .ctrl { flex: none; }
+  .controls__group--right { order: 3; justify-content: center; }
+  .speeds { margin-left: 0; }
+  .transport__btn { width: 40px; height: 40px; }
+  .transport__btn--primary { width: 48px; height: 48px; }
+  .ctrl { padding: 9px 14px; }
+  /* After the roomier .ctrl padding above, which this shares — an icon in a fixed
+     circle wants no padding at all. */
+  .transport__restart { width: 34px; height: 34px; padding: 0; }
+
+  /* Label, chips, Clear — stacked. Side by side, the chips wrap around the label
+     and "Clear" ends up marooned in the middle of the wrap. */
+  .tray {
+    flex-direction: column; align-items: stretch;
+    gap: 8px; margin-bottom: 11px;
+  }
+  .tray__chips { flex: 0 0 auto; }
+  .tray__clear { margin-left: 0; align-self: flex-start; }
+  .pchip__name { padding: 7px 4px; }
+  .tscrub__plot { height: 88px; }
+  .tscrub__meter { margin-left: 0; }
+  .tscrub__dot { width: 15px; height: 15px; }
+
+  /* ---------- 3D labels ---------- */
+  /* A chip that spans the screen stops pointing at anything. */
+  .node-label { font-size: 10.5px; }
+  .node-label.has-preview { max-width: min(64vw, 220px); }
+
+  /* ---------- notes sheet ---------- */
+  .sheet {
+    max-height: 86dvh;
+    padding: 10px 18px max(20px, env(safe-area-inset-bottom));
+  }
+  .sheet__head { flex-direction: column; gap: 12px; }
+
+  .brand h1 { font-size: 16px; }
+  .fatal { margin: 8vh auto; }
+}
+
+@keyframes sheet-rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Touch has no hover, so a tap leaves these states stuck on the last thing
+   touched — a row that stays lifted, a chip that stays raised. */
+@media (hover: none) {
+  .row:hover { transform: none; background: rgba(255, 255, 255, 0.022); }
+  .row.is-applied:hover,
+  .row.is-current:hover { background: color-mix(in srgb, var(--tint) 12%, transparent); }
+  .zoom-cta:hover,
+  .ministack__chip:hover,
+  .tscrub__dot:hover { transform: none; }
+}
+
+/* The edge tabs grow on hover to advertise themselves; on touch they would just
+   stay grown. Only where they are still tabs — the narrow layout turns them into
+   pills with their own widths, which these rules must not reach back and undo. */
+@media (hover: none) and (min-width: 901px) and (min-height: 521px) {
+  .panel-reopen:hover { width: 26px; }
+  .panel__close--right:hover { width: 22px; }
+}
