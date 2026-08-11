@@ -51,6 +51,10 @@ export const useStore = create((set, get) => ({
   timeDays: 0,
   autoScrub: false,     // the crash reveal, driven from the render loop
   focusMeter: 'alertness',
+  // Bumped once each time a journey's animation plays through to its last
+  // step, so a toast can announce what the chain actually did. A counter
+  // rather than a boolean for the same reason as recenterNonce.
+  completedNonce: 0,
   // Bumped to ask the camera rig to drop the user's pan and zoom. A counter
   // rather than a boolean, so repeated presses each register.
   recenterNonce: 0,
@@ -290,7 +294,10 @@ export const useStore = create((set, get) => ({
     // how every jump, scrub and journey change gets its full pause back.
     if (next < 1) return set({ progress: next, dwell: 0 })
     if (stepIndex >= journey.steps.length - 1) {
-      return set({ progress: 1, playing: false, dwell: 0 })
+      // This branch only runs while playing was still true, i.e. exactly on
+      // the frame the reveal finishes — not on every frame after, since the
+      // `if (!playing) return` above catches those.
+      return set((s) => ({ progress: 1, playing: false, dwell: 0, completedNonce: s.completedNonce + 1 }))
     }
     const dwell = get().dwell + dt * speed
     if (dwell < DWELL) return set({ progress: 1, dwell })

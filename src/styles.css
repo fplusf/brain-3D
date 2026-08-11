@@ -176,6 +176,43 @@ body {
   animation: fade-in 180ms ease;
 }
 
+/* Announces what a journey's chain did, once its reveal plays through. Sits
+   above the transport bar so it never collides with the scrubber. */
+.toast {
+  position: absolute; left: 50%; bottom: 108px; z-index: 48;
+  transform: translateX(-50%);
+  width: min(360px, calc(100% - 32px));
+  padding: 14px 34px 14px 16px; border-radius: 14px;
+  background: var(--panel);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--tint, var(--journey-tint)) 45%, var(--border));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  animation: toast-in 220ms ease;
+}
+.toast__head {
+  font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em;
+  color: var(--tint, var(--journey-tint)); margin-bottom: 8px;
+}
+.toast__lines {
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 5px;
+  font-size: 13px; line-height: 1.4; color: var(--text);
+}
+.toast__close {
+  position: absolute; top: 8px; right: 8px;
+  width: 22px; height: 22px; border-radius: 999px; border: none; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: 16px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.toast__close:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .toast { bottom: 132px; }
+}
+
 .fullscreen-exit {
   position: absolute; top: 18px; left: 50%; z-index: 30;
   transform: translateX(-50%);

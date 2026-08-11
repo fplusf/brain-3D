@@ -16,7 +16,7 @@ export const MOLECULES = {
   adenosine:   { name: 'Adenosine',    color: '#94a3b8' },
   caffeine:    { name: 'Caffeine',     color: '#c084fc' },
   norepi:      { name: 'Norepinephrine', color: '#60a5fa' },
-  electrical:  { name: 'Action potential', color: '#67e8f9' },
+  electrical:  { name: 'Nerve signal', color: '#67e8f9' },
   // added by the perturbation layer
   gaba:        { name: 'GABA',           color: '#7dd3fc' },
   glutamate:   { name: 'Glutamate',      color: '#fca5a5' },
@@ -458,6 +458,11 @@ export const JOURNEYS = [
         { alertness: -30, sleepPressure: 34, stress: -10 }),
     ],
     outcome: 'Morning light does not wake you up so much as it schedules your night. The melatonin that makes you sleepy at 11pm was set in motion by photons that hit your eyes at 7am.',
+    summary: [
+      '☀️ Morning light reset your body clock',
+      '🌙 Melatonin release timed for about 14 hours later',
+      '😴 Sleep pressure is building right on schedule',
+    ],
   },
   {
     id: 'serotonin',
@@ -488,6 +493,11 @@ export const JOURNEYS = [
         { mood: 12, stress: -18 }, 'sert_signalling_low'),
     ],
     outcome: 'Mood is not purely psychological. A molecule you ate this morning is being converted, right now, into the chemistry that decides how patient you are this afternoon.',
+    summary: [
+      '🍽️ Tryptophan from the meal became serotonin',
+      '🧠 Patience and impulse control went up',
+      '😊 Mood lifted as threat sensitivity dropped',
+    ],
   },
   {
     id: 'stress',
@@ -522,6 +532,11 @@ export const JOURNEYS = [
         { stress: -14, mood: 4 }),
     ],
     outcome: 'The stress response was built for a predator you escape in seconds. Applied to a deadline that lasts six weeks, the same elegant loop begins dismantling the structure that is supposed to switch it off.',
+    summary: [
+      '⚡ A threat was flagged before it was even identified',
+      '🧪 Cortisol flooded the body and brain',
+      '🧠 Memory and focus took the hit, then the brake engaged',
+    ],
   },
   {
     id: 'dopamine',
@@ -552,6 +567,11 @@ export const JOURNEYS = [
         { motivation: -10, focus: -8, stress: 6 }),
     ],
     outcome: 'Unpredictable rewards produce larger dopamine responses than reliable ones. Every infinite feed is engineered around that single fact.',
+    summary: [
+      '🔔 The cue triggered a dopamine burst — anticipation, not reward',
+      '🎯 Wanting and focus both spiked',
+      '🧠 Willpower can override it, but only when it isn’t already worn down',
+    ],
   },
   {
     id: 'caffeine',
@@ -582,6 +602,11 @@ export const JOURNEYS = [
         { alertness: -34, sleepPressure: 30, mood: -10, focus: -16 }, 'adenosine_accumulate'),
     ],
     outcome: 'Caffeine does not create energy. It postpones the perception of tiredness, and the brain adapts by demanding more to reach the same baseline.',
+    summary: [
+      '☕ Alertness rose as adenosine got blocked, not removed',
+      '⚡ Focus sharpened, then tipped into jitter',
+      '📉 The debt came due — a crash, plus tomorrow’s tolerance',
+    ],
   },
   {
     id: 'exercise',
@@ -612,6 +637,11 @@ export const JOURNEYS = [
         { stress: -22, mood: 10, sleepPressure: 12 }),
     ],
     outcome: 'Exercise is the closest thing we have to a broad-spectrum intervention: it raises BDNF, lifts mood, improves sleep, and lowers the stress setpoint through a single chain of signals.',
+    summary: [
+      '💪 Muscles signalled the brain via myokines',
+      '🧠 BDNF rose, supporting hippocampal health',
+      '😌 Mood lifted and the stress setpoint came down',
+    ],
   },
 ]
 

@@ -9,6 +9,7 @@ import { MOLECULE_GLYPH } from './scene/glyphs'
 import { useResolved } from './engine/useResolved'
 import { Library, DetailPanel, Timeline } from './ui/Panels'
 import NotesSheet from './ui/NotesSheet'
+import Toast from './ui/Toast'
 import { Icon } from './ui/icons'
 import { JOURNEYS } from './data/atlas'
 import { useStore, MOBILE_QUERY } from './store'
@@ -126,6 +127,7 @@ export default function App() {
       )}
 
       <NotesSheet />
+      {!fullscreen && <Toast />}
     </div>
   )
 }
