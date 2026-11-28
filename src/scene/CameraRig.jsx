@@ -378,17 +378,21 @@ export default function CameraRig({ enabled = true }) {
       }
 
       const lambda = 1.6
-      target.x = damp(target.x, desired.x, lambda, dt)
-      target.y = damp(target.y, desired.y, lambda, dt)
-      target.z = damp(target.z, desired.z, lambda, dt)
+      target.set(
+        damp(target.x, desired.x, lambda, dt),
+        damp(target.y, desired.y, lambda, dt),
+        damp(target.z, desired.z, lambda, dt),
+      )
       distance.current = damp(distance.current, wanted * zoom.current, 1.4, dt)
     } else if (scale === 'synapse') {
       // The synapse spans roughly 5 units across and 4 tall, and the side panels
       // eat into the usable width just as they do in the brain view.
       const usable = Math.max(320, width - reserved)
-      target.x = damp(target.x, 0, 2.5, dt)
-      target.y = damp(target.y, 0.5, 2.5, dt)
-      target.z = damp(target.z, 0, 2.5, dt)
+      target.set(
+        damp(target.x, 0, 2.5, dt),
+        damp(target.y, 0.5, 2.5, dt),
+        damp(target.z, 0, 2.5, dt),
+      )
       distance.current = damp(
         distance.current,
         THREE.MathUtils.clamp((5200 / usable) * fit, 9, 20) * zoom.current,
@@ -396,9 +400,11 @@ export default function CameraRig({ enabled = true }) {
         dt,
       )
     } else if (enabled) {
-      target.x = damp(target.x, 0, 2, dt)
-      target.y = damp(target.y, -0.15, 2, dt)
-      target.z = damp(target.z, 0, 2, dt)
+      target.set(
+        damp(target.x, 0, 2, dt),
+        damp(target.y, -0.15, 2, dt),
+        damp(target.z, 0, 2, dt),
+      )
       distance.current = damp(distance.current, baseDistance * zoom.current, 2, dt)
     }
 
@@ -442,19 +448,21 @@ export default function CameraRig({ enabled = true }) {
     // Preserve the user's orbit angle, override only target + distance.
     offset.copy(camera.position).sub(c.target)
     spherical.setFromVector3(offset)
-    spherical.radius = distance.current
+    let nextPhi = spherical.phi
+    let nextTheta = spherical.theta
     if (angle.current) {
       const { phi, theta, lambda = 1.3 } = angle.current
-      if (phi != null) spherical.phi = damp(spherical.phi, phi, lambda, dt)
+      if (phi != null) nextPhi = damp(nextPhi, phi, lambda, dt)
       if (theta != null) {
         // Theta is an angle, so damping it raw can send the camera the long way
         // round; rebase the goal into the turn nearest where we already are.
         let goal = theta
-        const turns = Math.round((spherical.theta - goal) / (Math.PI * 2))
+        const turns = Math.round((nextTheta - goal) / (Math.PI * 2))
         goal += turns * Math.PI * 2
-        spherical.theta = damp(spherical.theta, goal, lambda, dt)
+        nextTheta = damp(nextTheta, goal, lambda, dt)
       }
     }
+    spherical.set(distance.current, nextPhi, nextTheta)
     offset.setFromSpherical(spherical)
 
     c.target.copy(aimed)

@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { MOLECULES } from '../data/atlas'
 import { useStore } from '../store'
 import { getGlowTexture } from './geometry'
+import { PRE_Y, POST_Y } from './synapseLabels'
 
 const CALCIUM = '#6ee7ff'
 const MEMBRANE = '#5b6da8'
@@ -28,25 +29,46 @@ const CHANNEL_X = [-1.45, 1.45]
 const RECEPTOR_X = [-1.05, -0.35, 0.35, 1.05]
 const TRANSPORTER_X = [-1.95, 1.95]
 
-const PRE_Y = 0.45
-const POST_Y = -0.35
 
-// Positions are local to the synapse group, so the projector is told to read
-// them in that space rather than the brain's.
-export const SYNAPSE_LABELS = [
-  { id: 'syn-terminal', text: 'Axon terminal', position: [0, 2.5, 0], space: 'synapse' },
-  { id: 'syn-channel', text: 'Voltage-gated Ca²⁺ channel', position: [-1.45, PRE_Y + 0.3, 0.5], active: true, space: 'synapse' },
-  { id: 'syn-vesicle', text: 'Vesicles', position: [0.75, 1.5, 0.5], space: 'synapse' },
-  { id: 'syn-cleft', text: 'Synaptic cleft', position: [0, 0.05, 0.85], space: 'synapse' },
-  { id: 'syn-receptor', text: 'Receptors', position: [0.35, POST_Y - 0.42, 0.6], space: 'synapse' },
-  { id: 'syn-transporter', text: 'Reuptake transporter', position: [1.95, PRE_Y + 0.28, 0.5], space: 'synapse' },
-]
+// Particle seeds are random but fixed for the session, so they are drawn once at
+// module load rather than during render.
+const CALCIUM_SEEDS = Array.from({ length: 24 }, (_, i) => ({
+  x: CHANNEL_X[i % 2],
+  lane: (Math.random() - 0.5) * 0.22,
+  z: (Math.random() - 0.5) * 0.34,
+  offset: Math.random(),
+  drift: (Math.random() - 0.5) * 0.5,
+}))
+
+const TRANSMITTER_SEEDS = Array.from({ length: 30 }, (_, i) => ({
+  target: RECEPTOR_X[i % RECEPTOR_X.length] + (Math.random() - 0.5) * 0.18,
+  z: (Math.random() - 0.5) * 0.5,
+  jitter: (Math.random() - 0.5) * 0.4,
+  delay: Math.random() * 0.28,
+  recaptured: i % 3 === 0,
+  side: i % 2 ? 1 : -1,
+}))
+
 
 function Membrane({ y, height = 0.16 }) {
   return (
     <mesh position={[0, y, 0]}>
       <boxGeometry args={[5.2, height, 1.8]} />
       <meshStandardMaterial color={MEMBRANE} roughness={0.55} metalness={0.1} />
+    </mesh>
+  )
+}
+
+function ChannelHalf({ meshRef, x }) {
+  return (
+    <mesh ref={meshRef} position={[x, PRE_Y, 0]}>
+      <boxGeometry args={[0.16, 0.42, 0.5]} />
+      <meshStandardMaterial
+        color={CALCIUM}
+        emissive={CALCIUM}
+        emissiveIntensity={0.45}
+        roughness={0.35}
+      />
     </mesh>
   )
 }
@@ -71,17 +93,8 @@ function Channel({ x, phaseRef }) {
 
   return (
     <group>
-      {[left, right].map((ref, i) => (
-        <mesh key={i} ref={ref} position={[x, PRE_Y, 0]}>
-          <boxGeometry args={[0.16, 0.42, 0.5]} />
-          <meshStandardMaterial
-            color={CALCIUM}
-            emissive={CALCIUM}
-            emissiveIntensity={0.45}
-            roughness={0.35}
-          />
-        </mesh>
-      ))}
+      <ChannelHalf meshRef={left} x={x} />
+      <ChannelHalf meshRef={right} x={x} />
       <sprite ref={glow} position={[x, PRE_Y, 0]}>
         <spriteMaterial
           map={getGlowTexture()}
@@ -100,16 +113,7 @@ function Channel({ x, phaseRef }) {
 function CalciumFlux({ phaseRef }) {
   const mesh = useRef()
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const seeds = useMemo(
-    () => Array.from({ length: 24 }, (_, i) => ({
-      x: CHANNEL_X[i % 2],
-      lane: (Math.random() - 0.5) * 0.22,
-      z: (Math.random() - 0.5) * 0.34,
-      offset: Math.random(),
-      drift: (Math.random() - 0.5) * 0.5,
-    })),
-    [],
-  )
+  const seeds = CALCIUM_SEEDS
 
   useFrame(() => {
     if (!mesh.current) return
@@ -202,17 +206,7 @@ function Vesicles({ phaseRef, color }) {
 function Transmitter({ phaseRef, color }) {
   const mesh = useRef()
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const seeds = useMemo(
-    () => Array.from({ length: 30 }, (_, i) => ({
-      target: RECEPTOR_X[i % RECEPTOR_X.length] + (Math.random() - 0.5) * 0.18,
-      z: (Math.random() - 0.5) * 0.5,
-      jitter: (Math.random() - 0.5) * 0.4,
-      delay: Math.random() * 0.28,
-      recaptured: i % 3 === 0,
-      side: i % 2 ? 1 : -1,
-    })),
-    [],
-  )
+  const seeds = TRANSMITTER_SEEDS
 
   useFrame(() => {
     if (!mesh.current) return

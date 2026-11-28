@@ -566,7 +566,6 @@ export function Timeline({ journey }) {
   const setTimeMode = useStore((s) => s.setTimeMode)
   const seek = useStore((s) => s.seek)
   const stepBy = useStore((s) => s.stepBy)
-  const fullscreen = useStore((s) => s.fullscreen)
   const toggleFullscreen = useStore((s) => s.toggleFullscreen)
 
   const total = journey.steps.length
